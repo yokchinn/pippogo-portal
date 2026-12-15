@@ -803,8 +803,24 @@ tr:hover td{background:var(--gray-50);}
         <div class="field"><label>ขนาดห้อง (ตร.ม.)</label><input type="number" id="rSize" value="0" min="0"></div>
         <div class="field"><label>ประเภทเตียง</label><input type="text" id="rBed" placeholder="King Size"></div>
       </div>
+      <div class="field-row">
+        <div class="field"><label>🐾 ห้องนี้รับสัตว์เลี้ยงมั้ย</label>
+          <select id="rAcceptsPets">
+            <option value="yes">รับสัตว์เลี้ยงได้</option>
+            <option value="no">ไม่รับสัตว์เลี้ยง</option>
+          </select>
+        </div>
+        <div class="field"><label>ค่าสัตว์เฉพาะห้องนี้ (฿/ตัว/คืน)</label><input type="number" id="rPetFee" value="0" min="0" placeholder="0"></div>
+      </div>
       <div class="field"><label>คำอธิบายห้อง</label><textarea id="rDesc" placeholder="ห้องพักสุดหรู..."></textarea></div>
-      <div class="field"><label>URL รูปห้อง</label><input type="url" id="rPhoto" placeholder="https://..."></div>
+      <div class="field"><label>URL รูปห้อง (หรืออัปจากเครื่องด้านล่าง)</label><input type="url" id="rPhoto" placeholder="https://..."></div>
+      <div class="field">
+        <label>หรืออัปโหลดรูปห้องจากเครื่อง (ไม่ต้องหาลิงก์)</label>
+        <input type="file" id="rPhotoFile" accept="image/*" onchange="handleRoomPhotoUpload(this)" style="display:none">
+        <button type="button" class="btn btn-sm" style="background:#eef2ff;color:#2561E4;border:1px solid #c7d6fb" onclick="document.getElementById('rPhotoFile').click()">📷 เลือกรูป / อัปโหลด</button>
+        <span id="rPhotoStatus" style="font-size:11px;color:var(--gray-500);margin-left:8px"></span>
+        <div id="rPhotoPreview" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"></div>
+      </div>
     </div>
     <div class="modal-footer"><button class="btn btn-primary btn-sm" onclick="saveRoom()">บันทึกห้อง</button></div>
   </div>
@@ -1710,9 +1726,9 @@ async function loadRooms(){
   el.innerHTML='<div class="card"><table><thead><tr><th>ชื่อห้อง</th><th>Weekday</th><th>Weekend</th><th>รับได้</th><th></th></tr></thead><tbody id="roomTbody"></tbody></table></div>';
   const tbody=document.getElementById('roomTbody');snap.docs.forEach(doc=>{const d=doc.data();tbody.innerHTML+=`<tr><td><strong>${d.roomNameTh||d.roomName}</strong></td><td>฿${Number(d.priceWeekday).toLocaleString()}</td><td>฿${Number(d.priceWeekend).toLocaleString()}</td><td>${d.maxGuests} คน / ${d.maxPets} สัตว์</td><td><div class="action-row"><button class="btn-icon btn-view" onclick="editRoom('${doc.id}')">แก้ไข</button><button class="btn-icon btn-reject" onclick="deleteRoom('${doc.id}')">ลบ</button></div></td></tr>`;});
 }
-function showAddRoom(){editRoomId=null;['rName','rNameTh','rPriceWd','rPriceWe','rDesc','rPhoto'].forEach(id=>document.getElementById(id).value='');document.getElementById('rMaxGuests').value=2;document.getElementById('rMaxPets').value=1;document.getElementById('rSize').value=0;document.getElementById('rBed').value='';openModal('addRoomModal');}
-async function editRoom(id){editRoomId=id;const doc=await db.collection('places').doc(id).get();const d=doc.data();document.getElementById('rName').value=d.roomName||'';document.getElementById('rNameTh').value=d.roomNameTh||'';document.getElementById('rPriceWd').value=d.priceWeekday||'';document.getElementById('rPriceWe').value=d.priceWeekend||'';document.getElementById('rMaxGuests').value=d.maxGuests||2;document.getElementById('rMaxPets').value=d.maxPets||1;document.getElementById('rSize').value=d.roomSizeSqm||0;document.getElementById('rBed').value=d.bedType||'';document.getElementById('rDesc').value=d.description||'';document.getElementById('rPhoto').value=d.photo||'';openModal('addRoomModal');}
-async function saveRoom(){const data={roomName:document.getElementById('rName').value,roomNameTh:document.getElementById('rNameTh').value,priceWeekday:document.getElementById('rPriceWd').value,priceWeekend:document.getElementById('rPriceWe').value,maxGuests:parseInt(document.getElementById('rMaxGuests').value),maxPets:parseInt(document.getElementById('rMaxPets').value),roomSizeSqm:document.getElementById('rSize').value,bedType:document.getElementById('rBed').value,description:document.getElementById('rDesc').value,photo:document.getElementById('rPhoto').value,hotel_id:currentBizId,category:'hotel_room'};try{if(editRoomId)await db.collection('places').doc(editRoomId).update(data);else await db.collection('places').add(data);closeModal('addRoomModal');loadRooms();}catch(e){document.getElementById('addRoomMsg').innerHTML='<div class="error-msg">'+e.message+'</div>';}}
+function showAddRoom(){editRoomId=null;['rName','rNameTh','rPriceWd','rPriceWe','rDesc','rPhoto'].forEach(id=>document.getElementById(id).value='');document.getElementById('rMaxGuests').value=2;document.getElementById('rMaxPets').value=1;document.getElementById('rSize').value=0;document.getElementById('rBed').value='';document.getElementById('rAcceptsPets').value='yes';document.getElementById('rPetFee').value=0;document.getElementById('rPhotoStatus').textContent='';document.getElementById('rPhotoPreview').innerHTML='';openModal('addRoomModal');}
+async function editRoom(id){editRoomId=id;const doc=await db.collection('places').doc(id).get();const d=doc.data();document.getElementById('rName').value=d.roomName||'';document.getElementById('rNameTh').value=d.roomNameTh||'';document.getElementById('rPriceWd').value=d.priceWeekday||'';document.getElementById('rPriceWe').value=d.priceWeekend||'';document.getElementById('rMaxGuests').value=d.maxGuests||2;document.getElementById('rMaxPets').value=d.maxPets||1;document.getElementById('rSize').value=d.roomSizeSqm||0;document.getElementById('rBed').value=d.bedType||'';document.getElementById('rDesc').value=d.description||'';document.getElementById('rPhoto').value=d.photo||'';document.getElementById('rAcceptsPets').value=(d.acceptsPets===false?'no':'yes');document.getElementById('rPetFee').value=d.petFee||0;document.getElementById('rPhotoStatus').textContent='';document.getElementById('rPhotoPreview').innerHTML=d.photo?('<img src="'+d.photo+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">'):'';openModal('addRoomModal');}
+async function saveRoom(){const data={roomName:document.getElementById('rName').value,roomNameTh:document.getElementById('rNameTh').value,priceWeekday:document.getElementById('rPriceWd').value,priceWeekend:document.getElementById('rPriceWe').value,maxGuests:parseInt(document.getElementById('rMaxGuests').value),maxPets:parseInt(document.getElementById('rMaxPets').value),roomSizeSqm:document.getElementById('rSize').value,bedType:document.getElementById('rBed').value,description:document.getElementById('rDesc').value,photo:document.getElementById('rPhoto').value,acceptsPets:(document.getElementById('rAcceptsPets').value==='yes'),petFee:parseFloat(document.getElementById('rPetFee').value)||0,hotel_id:currentBizId,category:'hotel_room'};try{if(editRoomId)await db.collection('places').doc(editRoomId).update(data);else await db.collection('places').add(data);closeModal('addRoomModal');loadRooms();}catch(e){document.getElementById('addRoomMsg').innerHTML='<div class="error-msg">'+e.message+'</div>';}}
 async function deleteRoom(id){if(!confirm('ลบห้องนี้?'))return;await db.collection('places').doc(id).delete();loadRooms();}
 
 async function loadBizBookings(){
@@ -2587,6 +2603,24 @@ async function handleResidencePhotoUpload(input){
   }
   if(statusEl) statusEl.textContent = `✅ อัปโหลดสำเร็จ ${added} รูป`;
   input.value = ''; // เคลียร์ ให้เลือกซ้ำได้
+}
+
+// อัปรูปห้องพักจากเครื่อง (รูปเดียว) → เก็บ URL ลงช่อง rPhoto + โชว์ตัวอย่าง
+async function handleRoomPhotoUpload(input){
+  const file = (input.files || [])[0];
+  if(!file) return;
+  const statusEl = document.getElementById('rPhotoStatus');
+  const url = await uploadResidenceImage(file, statusEl);
+  if(url){
+    document.getElementById('rPhoto').value = url;
+    const preview = document.getElementById('rPhotoPreview');
+    preview.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = url; img.style.cssText = 'width:60px;height:60px;object-fit:cover;border-radius:8px';
+    preview.appendChild(img);
+    if(statusEl) statusEl.textContent = '✅ อัปโหลดสำเร็จ';
+  }
+  input.value = '';
 }
 
 function openAddResidence(){
