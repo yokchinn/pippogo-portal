@@ -1116,7 +1116,10 @@ auth.onAuthStateChanged(async(user)=>{
     }catch(e){ console.warn('อ่าน admins ไม่ได้ (rules?):', e.message); }
   }
 
-  if(isAdmin){
+  // ── Admin สามารถกด "ดูมุมมองโรงแรม" ได้ ผ่าน ?view=business ──
+  const previewBiz = new URLSearchParams(location.search).get('view')==='business';
+
+  if(isAdmin && !previewBiz){
     currentRole=adminRole;
     currentUserRole=adminRole;
     document.getElementById('adminBadge').style.display='inline';
@@ -1129,21 +1132,34 @@ auth.onAuthStateChanged(async(user)=>{
     document.querySelectorAll('.superadmin-only').forEach(el=>{el.style.display=isSuperAdmin?'flex':'none';});
     goPage('adminOverview');
     loadAdminData();
+    injectViewSwitch(true);   // ปุ่มสลับไปมุมมองโรงแรม
     return;
   }
 
-  // ── ไม่ใช่ admin → ตรวจสิทธิ์ผู้ประกอบการ (ครอบ try/catch กันค้าง) ──
+  // ── ผู้ประกอบการ (หรือ Admin ที่กำลัง Preview มุมมองโรงแรม) ──
   try{
     currentRole='business';
     const snap=await db.collection('business_accounts').where('email','==',user.email).limit(1).get();
     if(!snap.empty){
       const acc=snap.docs[0].data();currentBizType=acc.bizType;currentBizId=acc.bizId||null;
-      if(acc.status==='pending'){document.getElementById('mainApp').classList.remove('visible');document.getElementById('authScreen').style.display='flex';document.getElementById('loginError').textContent='⏳ บัญชีของคุณรอการ Approve จาก Admin อยู่ครับ';document.getElementById('loginError').style.display='block';await auth.signOut();return;}
+      if(acc.status==='pending' && !isAdmin){document.getElementById('mainApp').classList.remove('visible');document.getElementById('authScreen').style.display='flex';document.getElementById('loginError').textContent='⏳ บัญชีของคุณรอการ Approve จาก Admin อยู่ครับ';document.getElementById('loginError').style.display='block';await auth.signOut();return;}
       const biz=BIZ_TYPES[currentBizType]||{};
       document.getElementById('bizTypeBadge').textContent=biz.label||'';document.getElementById('bizTypeBadge').style.display='inline';
       document.getElementById('portalLabel').textContent='Business Portal';document.getElementById('adminNav').style.display='none';document.getElementById('bizNav').style.display='block';
       document.getElementById('navRooms').style.display=biz.hasRooms?'flex':'none';
       loadBizForm();goPage('bizInfo');
+      if(isAdmin) injectViewSwitch(false);   // ปุ่มกลับ Admin
+    } else if(isAdmin){
+      // Admin อยากดูมุมมองโรงแรม แต่ยังไม่มีบัญชีผู้ประกอบการผูกกับเมลนี้ → โชว์หน้าตัวอย่าง
+      currentBizType='hotel'; currentBizId=null;
+      const biz=BIZ_TYPES['hotel']||{};
+      document.getElementById('bizTypeBadge').textContent='(ตัวอย่าง) '+(biz.label||'');document.getElementById('bizTypeBadge').style.display='inline';
+      document.getElementById('portalLabel').textContent='Business Portal (Preview)';
+      document.getElementById('adminNav').style.display='none';document.getElementById('bizNav').style.display='block';
+      document.getElementById('navRooms').style.display=biz.hasRooms?'flex':'none';
+      try{loadBizForm();}catch(e){console.warn('preview loadBizForm:',e.message);}
+      goPage('bizInfo');
+      injectViewSwitch(false);
     } else {
       // ไม่พบทั้งสิทธิ์ admin และผู้ประกอบการ → เด้งออกพร้อมแจ้งเหตุผล (ไม่ค้างหน้าเปล่า)
       document.getElementById('mainApp').classList.remove('visible');
@@ -1160,6 +1176,17 @@ auth.onAuthStateChanged(async(user)=>{
     document.getElementById('loginError').style.display='block';
   }
 });
+
+// ── ปุ่มสลับมุมมอง Admin ⇄ โรงแรม (เห็นเฉพาะ Admin) ──
+function injectViewSwitch(isAdminView){
+  var old=document.getElementById('viewSwitchBtn'); if(old) old.remove();
+  var b=document.createElement('button');
+  b.id='viewSwitchBtn';
+  b.textContent=isAdminView?'👁 ดูมุมมองโรงแรม':'← กลับ Admin';
+  b.style.cssText='position:fixed;right:16px;bottom:16px;z-index:9999;background:#2561E4;color:#fff;border:none;border-radius:24px;padding:10px 18px;font-weight:700;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer;font-family:inherit';
+  b.onclick=function(){ location.href=location.pathname+(isAdminView?'?view=business':''); };
+  document.body.appendChild(b);
+}
 
 function applyRoleUI() {
   const sa = isSuperAdmin();
