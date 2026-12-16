@@ -235,6 +235,7 @@ tr:hover td{background:var(--gray-50);}
         <button class="nav-item" onclick="goPage('adminFeatured')"><span>✨</span> ร้านแนะนำ (บทความ)</button>
         <button class="nav-item" onclick="goPage('adminInbox')"><span>📣</span> กล่องข่าวสาร (แอป)</button>
         <button class="nav-item superadmin-only" onclick="goPage('adminRevenue')"><span>💰</span> Revenue</button>
+        <button class="nav-item superadmin-only" onclick="goPage('adminSettlement')"><span>💵</span> Settlement</button>
         <button class="nav-item superadmin-only" onclick="goPage('adminPartners')"><span>🏪</span> จัดการ Partner</button>
         <button class="nav-item superadmin-only" onclick="goPage('adminTeam')"><span>🛡️</span> จัดการ Admin</button>
       </div>
@@ -243,6 +244,7 @@ tr:hover td{background:var(--gray-50);}
         <button class="nav-item active" onclick="goPage('bizInfo')"><span>📝</span> ข้อมูลธุรกิจ</button>
         <button class="nav-item" id="navRooms" style="display:none" onclick="goPage('bizRooms')"><span>🛏</span> ห้องพัก</button>
         <button class="nav-item" onclick="goPage('bizBookings')"><span>📋</span> การจอง</button>
+        <button class="nav-item" onclick="goPage('bizSettlement')"><span>💵</span> รายได้ / Settlement</button>
         <button class="nav-item" onclick="goPage('bizStatus')"><span>📊</span> สถานะการส่ง</button>
       </div>
     </div>
@@ -409,6 +411,25 @@ tr:hover td{background:var(--gray-50);}
         <div class="page-title">Bookings ทั้งหมด</div><div class="page-sub">การจองโรงแรมจากแอป PippoGO</div>
         <div id="adminBookingList"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div>
       </div>
+      <div class="page" id="page-adminSettlement">
+        <div class="page-title">Settlement &amp; Payout 💵</div><div class="page-sub">คำนวณคอมมิชชัน + ยอดจ่ายโรงแรม ต่อรอบ</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:14px 0">
+          <div><label style="font-size:12px;color:#8A8A93">โรงแรม</label><br><select id="setHotel" onchange="onSettlementHotelChange()" style="padding:9px;border:1px solid #e4e7ee;border-radius:8px;min-width:220px"></select></div>
+          <div><label style="font-size:12px;color:#8A8A93">ตั้งแต่</label><br><input type="date" id="setFrom" style="padding:9px;border:1px solid #e4e7ee;border-radius:8px"></div>
+          <div><label style="font-size:12px;color:#8A8A93">ถึง</label><br><input type="date" id="setTo" style="padding:9px;border:1px solid #e4e7ee;border-radius:8px"></div>
+          <button class="btn" onclick="computeSettlement()" style="background:#2561E4;color:#fff;padding:10px 18px;border:none;border-radius:8px;font-weight:700;cursor:pointer">คำนวณ</button>
+        </div>
+        <div id="setPkgBox" style="display:none;gap:10px;align-items:center;margin-bottom:14px;background:#f5f6fa;padding:10px 14px;border-radius:10px;flex-wrap:wrap">
+          <span style="font-size:13px">แพ็กเกจของโรงแรมนี้:</span>
+          <select id="setPkg" style="padding:7px;border:1px solid #e4e7ee;border-radius:8px">
+            <option value="starter">Starter · 16.5%</option>
+            <option value="growth">Growth · 13.5%</option>
+            <option value="premium">Premium · 11.5%</option>
+          </select>
+          <button class="btn btn-sm" onclick="saveHotelPackage()" style="background:#16A05C;color:#fff;padding:6px 12px;border:none;border-radius:7px;cursor:pointer">บันทึกแพ็กเกจ</button>
+        </div>
+        <div id="setResult"></div>
+      </div>
       <div class="page" id="page-adminReviewMod">
         <div class="flex-between">
           <div><div class="page-title">ตรวจรีวิว 🚩</div><div class="page-sub">รายงานจากผู้ใช้ + จัดการรีวิวทั้งหมด (ซ่อน/ลบได้เฉพาะ Admin)</div></div>
@@ -477,6 +498,10 @@ tr:hover td{background:var(--gray-50);}
       <div class="page" id="page-bizStatus">
         <div class="page-title">สถานะการส่งข้อมูล</div><div class="page-sub">ติดตามการ Approve จาก Admin</div>
         <div id="statusList"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div>
+      </div>
+      <div class="page" id="page-bizSettlement">
+        <div class="page-title">รายได้ของคุณ 💵</div><div class="page-sub">สรุปยอดจอง คอมมิชชัน และยอดที่คุณได้รับ (รอบเดือนนี้)</div>
+        <div id="bizSetResult"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div>
       </div>
     </div>
   </div>
@@ -1253,6 +1278,8 @@ function goPage(pageId){
   if(pageId==='adminPlaces')loadPlaces('all');
   if(pageId==='adminResidences')loadResidences();
   if(pageId==='adminBookings')loadAdminBookings();
+  if(pageId==='adminSettlement')loadSettlementHotels();
+  if(pageId==='bizSettlement')loadBizSettlement();
   if(pageId==='adminReviewMod')loadReviewMod();
   if(pageId==='adminFeatured')loadFeatured();
   if(pageId==='adminInbox')loadInbox();
@@ -1747,6 +1774,115 @@ async function loadRooms(){
   const tbody=document.getElementById('roomTbody');snap.docs.forEach(doc=>{const d=doc.data();tbody.innerHTML+=`<tr><td><strong>${d.roomNameTh||d.roomName}</strong></td><td>฿${Number(d.priceWeekday).toLocaleString()}</td><td>฿${Number(d.priceWeekend).toLocaleString()}</td><td>${d.maxGuests} คน / ${d.maxPets} สัตว์</td><td><div class="action-row"><button class="btn-icon btn-view" onclick="editRoom('${doc.id}')">แก้ไข</button><button class="btn-icon btn-reject" onclick="deleteRoom('${doc.id}')">ลบ</button></div></td></tr>`;});
 }
 function showAddRoom(){editRoomId=null;['rName','rNameTh','rPriceWd','rPriceWe','rDesc','rPhoto'].forEach(id=>document.getElementById(id).value='');document.getElementById('rMaxGuests').value=2;document.getElementById('rMaxPets').value=1;document.getElementById('rSize').value=0;document.getElementById('rBed').value='';document.getElementById('rAcceptsPets').value='yes';document.getElementById('rPetFee').value=0;document.getElementById('rPetTypes').value='dog,cat';document.getElementById('rMaxPetWeight').value=0;document.getElementById('rTotalRooms').value=1;document.getElementById('rActive').value='yes';document.getElementById('rAmenities').value='';document.getElementById('rPhotoStatus').textContent='';document.getElementById('rPhotoPreview').innerHTML='';openModal('addRoomModal');}
+// ─── SETTLEMENT & PAYOUT ───────────────────────────────────
+const COMMISSION_RATES = { starter: 16.5, growth: 13.5, premium: 11.5 };
+const PACKAGE_LABEL = { starter: 'Starter', growth: 'Growth', premium: 'Premium' };
+const PAYMENT_FEE_RATE = 3.27; // % (ตามตัวอย่าง — ปรับได้ตาม Payment Gateway จริง)
+function rateForPackage(p){ return COMMISSION_RATES[p] != null ? COMMISSION_RATES[p] : COMMISSION_RATES.premium; }
+
+let _settlementHotels = [];
+async function loadSettlementHotels(){
+  const sel = document.getElementById('setHotel');
+  sel.innerHTML = '<option value="">กำลังโหลด...</option>';
+  const snap = await db.collection('places').where('category','==','hotel').get();
+  _settlementHotels = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  sel.innerHTML = '<option value="">— เลือกโรงแรม —</option>' +
+    _settlementHotels.map(h => `<option value="${h.id}">${(h.name||'(ไม่มีชื่อ)')}</option>`).join('');
+  const now = new Date(), first = new Date(now.getFullYear(), now.getMonth(), 1);
+  document.getElementById('setFrom').value = first.toISOString().slice(0,10);
+  document.getElementById('setTo').value = now.toISOString().slice(0,10);
+  document.getElementById('setResult').innerHTML = '';
+  document.getElementById('setPkgBox').style.display = 'none';
+}
+function onSettlementHotelChange(){
+  const id = document.getElementById('setHotel').value;
+  const box = document.getElementById('setPkgBox');
+  document.getElementById('setResult').innerHTML = '';
+  if(!id){ box.style.display = 'none'; return; }
+  const h = _settlementHotels.find(x => x.id === id);
+  document.getElementById('setPkg').value = (h && h.package) || 'premium';
+  box.style.display = 'flex';
+}
+async function saveHotelPackage(){
+  const id = document.getElementById('setHotel').value; if(!id) return;
+  const pkg = document.getElementById('setPkg').value;
+  await db.collection('places').doc(id).update({ package: pkg });
+  const h = _settlementHotels.find(x => x.id === id); if(h) h.package = pkg;
+  alert('✅ บันทึกแพ็กเกจ ' + PACKAGE_LABEL[pkg] + ' (คอม ' + COMMISSION_RATES[pkg] + '%) แล้ว');
+}
+// รวมยอด booking ของโรงแรมในช่วงเวลา
+async function _aggregateBookings(hotelId, from, to){
+  const snap = await db.collection('bookings').where('hotelId','==',hotelId).get();
+  let rows = [], total = 0, pet = 0;
+  snap.docs.forEach(doc => {
+    const d = doc.data();
+    if(d.status === 'cancelled' || d.status === 'refunded') return;
+    const ba = d.bookedAt?.toDate ? d.bookedAt.toDate() : null;
+    if(ba && from && ba < from) return;
+    if(ba && to && ba > to) return;
+    const amt = Number(d.totalPrice || 0);
+    const pf = Number(d.totalPetFee != null ? d.totalPetFee : (d.petFee || 0));
+    total += amt; pet += pf;
+    rows.push({ ref: d.bookingRef, guest: d.guestName, amt, pf, date: ba });
+  });
+  return { rows, total, pet, room: total - pet };
+}
+async function computeSettlement(){
+  const id = document.getElementById('setHotel').value;
+  if(!id){ alert('เลือกโรงแรมก่อน'); return; }
+  const h = _settlementHotels.find(x => x.id === id);
+  const pkg = (h && h.package) || 'premium';
+  const rate = rateForPackage(pkg);
+  const from = new Date(document.getElementById('setFrom').value + 'T00:00:00');
+  const to = new Date(document.getElementById('setTo').value + 'T23:59:59');
+  const res = document.getElementById('setResult');
+  res.innerHTML = '<div class="loading"><div class="spinner"></div><br>กำลังคำนวณ...</div>';
+  const agg = await _aggregateBookings(id, from, to);
+  res.innerHTML = renderSettlement(Object.assign({ hotel: h, pkg, rate }, agg));
+}
+async function loadBizSettlement(){
+  const res = document.getElementById('bizSetResult');
+  res.innerHTML = '<div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div>';
+  if(!currentBizId){ res.innerHTML = '<p style="color:#8A8A93">ยังไม่มีข้อมูลโรงแรม (ต้องได้รับการ Approve ก่อน)</p>'; return; }
+  const hdoc = await db.collection('places').doc(currentBizId).get();
+  const h = Object.assign({ id: currentBizId }, hdoc.data() || {});
+  const pkg = h.package || 'premium', rate = rateForPackage(pkg);
+  const now = new Date(), from = new Date(now.getFullYear(), now.getMonth(), 1);
+  const agg = await _aggregateBookings(currentBizId, from, now);
+  res.innerHTML = '<div style="color:#8A8A93;font-size:13px;margin-bottom:12px">รอบเดือนนี้ · แพ็กเกจของคุณ: <b>' + PACKAGE_LABEL[pkg] + ' (คอม ' + rate + '%)</b></div>'
+    + renderSettlement(Object.assign({ hotel: h, pkg, rate }, agg));
+}
+function renderSettlement(s){
+  const money = n => '฿' + Number(Math.round(n)).toLocaleString();
+  const commission = Math.round(s.total * s.rate / 100);
+  const fee = Math.round(s.total * PAYMENT_FEE_RATE / 100);
+  const payout = s.total - commission - fee;
+  const line = (l, v, neg) => '<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #eef0f4"><span>' + l + '</span><span style="font-weight:600' + (neg ? ';color:#D9526B' : '') + '">' + v + '</span></div>';
+  let html = '<div style="background:#fff;border:1px solid #eceff4;border-radius:14px;padding:18px;max-width:640px">';
+  html += '<div style="font-size:18px;font-weight:700;margin-bottom:2px">PippoGO Settlement Statement</div>';
+  html += '<div style="color:#8A8A93;font-size:13px;margin-bottom:14px">' + (s.hotel && s.hotel.name ? s.hotel.name : '') + '</div>';
+  html += line('Booking สำเร็จ', s.rows.length);
+  html += line('ยอดจองรวม', money(s.total));
+  if(s.pet > 0){ html += line('— ค่าห้อง', money(s.room)); html += line('— ค่าสัตว์เลี้ยง', money(s.pet)); }
+  html += line('Commission ' + s.rate + '%', '−' + money(commission), true);
+  html += line('Payment Fee ' + PAYMENT_FEE_RATE + '%', '−' + money(fee), true);
+  html += line('Refund', money(0));
+  html += '<div style="display:flex;justify-content:space-between;padding:12px 0;font-size:17px;font-weight:700"><span>ยอดจ่ายโรงแรม</span><span style="color:#16A05C">' + money(payout) + '</span></div>';
+  html += '<div style="font-size:11px;color:#aaa;margin-top:4px">* Payment Fee เป็นภาระของโรงแรม และยังไม่รวมภาษี ณ ที่จ่าย — ปรึกษานักบัญชี</div>';
+  html += '</div>';
+  if(s.rows.length){
+    html += '<div style="background:#fff;border:1px solid #eceff4;border-radius:14px;padding:16px;margin-top:14px;max-width:760px;overflow-x:auto"><div style="font-weight:700;margin-bottom:10px">รายการจอง</div>';
+    html += '<table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left;color:#8A8A93;border-bottom:2px solid #1A1A22"><th style="padding:6px">Ref</th><th style="padding:6px">ลูกค้า</th><th style="padding:6px">วันที่</th><th style="padding:6px;text-align:right">ค่าห้อง</th><th style="padding:6px;text-align:right">ค่าสัตว์</th><th style="padding:6px;text-align:right">รวม</th></tr></thead><tbody>';
+    s.rows.forEach(r => {
+      html += '<tr style="border-bottom:1px solid #eef0f4"><td style="padding:6px"><code style="font-size:11px">' + (r.ref||'-') + '</code></td><td style="padding:6px">' + (r.guest||'-') + '</td><td style="padding:6px">' + (r.date ? r.date.toLocaleDateString('th-TH') : '-') + '</td><td style="padding:6px;text-align:right">฿' + Number(r.amt - r.pf).toLocaleString() + '</td><td style="padding:6px;text-align:right">฿' + Number(r.pf).toLocaleString() + '</td><td style="padding:6px;text-align:right;font-weight:600">฿' + Number(r.amt).toLocaleString() + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+  } else {
+    html += '<div style="color:#8A8A93;font-size:13px;margin-top:12px">ยังไม่มีการจองในรอบนี้</div>';
+  }
+  return html;
+}
+
 async function editRoom(id){editRoomId=id;const doc=await db.collection('places').doc(id).get();const d=doc.data();document.getElementById('rName').value=d.roomName||'';document.getElementById('rNameTh').value=d.roomNameTh||'';document.getElementById('rPriceWd').value=d.priceWeekday||'';document.getElementById('rPriceWe').value=d.priceWeekend||'';document.getElementById('rMaxGuests').value=d.maxGuests||2;document.getElementById('rMaxPets').value=d.maxPets||1;document.getElementById('rSize').value=d.roomSizeSqm||0;document.getElementById('rBed').value=d.bedType||'';document.getElementById('rDesc').value=d.description||'';document.getElementById('rPhoto').value=d.photo||'';document.getElementById('rAcceptsPets').value=(d.acceptsPets===false?'no':'yes');document.getElementById('rPetFee').value=d.petFee||0;document.getElementById('rPetTypes').value=d.petTypes||'dog,cat';document.getElementById('rMaxPetWeight').value=d.maxPetWeight||0;document.getElementById('rTotalRooms').value=d.totalRooms||1;document.getElementById('rActive').value=(d.active===false?'no':'yes');document.getElementById('rAmenities').value=d.amenities||'';document.getElementById('rPhotoStatus').textContent='';document.getElementById('rPhotoPreview').innerHTML=d.photo?('<img src="'+d.photo+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">'):'';openModal('addRoomModal');}
 async function saveRoom(){const data={roomName:document.getElementById('rName').value,roomNameTh:document.getElementById('rNameTh').value,priceWeekday:document.getElementById('rPriceWd').value,priceWeekend:document.getElementById('rPriceWe').value,maxGuests:parseInt(document.getElementById('rMaxGuests').value),maxPets:parseInt(document.getElementById('rMaxPets').value),roomSizeSqm:document.getElementById('rSize').value,bedType:document.getElementById('rBed').value,description:document.getElementById('rDesc').value,photo:document.getElementById('rPhoto').value,acceptsPets:(document.getElementById('rAcceptsPets').value==='yes'),petFee:parseFloat(document.getElementById('rPetFee').value)||0,petTypes:document.getElementById('rPetTypes').value,maxPetWeight:parseFloat(document.getElementById('rMaxPetWeight').value)||0,totalRooms:parseInt(document.getElementById('rTotalRooms').value)||1,active:(document.getElementById('rActive').value==='yes'),amenities:document.getElementById('rAmenities').value,hotel_id:currentBizId,category:'hotel_room'};try{if(editRoomId)await db.collection('places').doc(editRoomId).update(data);else await db.collection('places').add(data);closeModal('addRoomModal');loadRooms();}catch(e){document.getElementById('addRoomMsg').innerHTML='<div class="error-msg">'+e.message+'</div>';}}
 async function deleteRoom(id){if(!confirm('ลบห้องนี้?'))return;await db.collection('places').doc(id).delete();loadRooms();}
