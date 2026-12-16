@@ -458,12 +458,12 @@ tr:hover td{background:var(--gray-50);}
       <div class="page" id="page-adminRevenue">
         <div class="page-title">Revenue</div><div class="page-sub">รายได้จากการจองผ่านแอป PippoGO</div>
         <div class="stat-grid">
-          <div class="stat-card"><div class="stat-label">รายได้วันนี้ (฿)</div><div class="stat-value blue" id="revToday">-</div></div>
-          <div class="stat-card"><div class="stat-label">รายได้เดือนนี้ (฿)</div><div class="stat-value green" id="revMonth">-</div></div>
-          <div class="stat-card"><div class="stat-label">รายได้รวม (฿)</div><div class="stat-value" id="revTotal">-</div></div>
+          <div class="stat-card"><div class="stat-label">ยอดจองรวม GMV (฿)</div><div class="stat-value" id="revTotal">-</div></div>
+          <div class="stat-card"><div class="stat-label">💵 ค่าคอมที่เราได้ (฿)</div><div class="stat-value green" id="revCommission">-</div></div>
+          <div class="stat-card"><div class="stat-label">ยอดจ่ายโรงแรม (฿)</div><div class="stat-value blue" id="revPayout">-</div></div>
           <div class="stat-card"><div class="stat-label">Booking สำเร็จ</div><div class="stat-value" id="revCount">-</div></div>
         </div>
-        <div class="card"><div class="card-title">💰 รายได้แยกตามโรงแรม</div><div id="revenueByHotel"><div class="loading">กำลังโหลด...</div></div></div>
+        <div class="card"><div class="card-title">💰 รายได้ + ค่าคอมแยกตามโรงแรม <span style="font-size:11px;color:#8A8A93;font-weight:400">(ตั้งเทียร์ได้เฉพาะแอดมิน)</span></div><div id="revenueByHotel"><div class="loading">กำลังโหลด...</div></div></div>
       </div>
       <div class="page" id="page-adminPartners">
   <div class="flex-between">
@@ -1755,14 +1755,45 @@ async function loadAdminBookings(){
 }
 
 async function loadRevenue(){
-  const snap=await db.collection('bookings').where('status','==','confirmed').get();
-  const today=new Date();today.setHours(0,0,0,0);const monthStart=new Date(today.getFullYear(),today.getMonth(),1);
-  let totalRev=0,todayRev=0,monthRev=0;const byHotel={};
-  snap.docs.forEach(doc=>{const d=doc.data();const price=Number(d.totalPrice||0);totalRev+=price;const ba=d.bookedAt?.toDate?d.bookedAt.toDate():null;if(ba){if(ba>=today)todayRev+=price;if(ba>=monthStart)monthRev+=price;}if(!byHotel[d.hotelName])byHotel[d.hotelName]=0;byHotel[d.hotelName]+=price;});
-  document.getElementById('revToday').textContent=todayRev.toLocaleString();document.getElementById('revMonth').textContent=monthRev.toLocaleString();document.getElementById('revTotal').textContent=totalRev.toLocaleString();document.getElementById('revCount').textContent=snap.size;
-  const el=document.getElementById('revenueByHotel');const sorted=Object.entries(byHotel).sort((a,b)=>b[1]-a[1]);
-  if(!sorted.length){el.innerHTML='<div class="empty-state"><p>ยังไม่มีรายได้</p></div>';return;}
-  el.innerHTML='';sorted.forEach(([name,rev])=>{const pct=totalRev>0?Math.round(rev/totalRev*100):0;el.innerHTML+=`<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>${name}</span><span style="font-weight:600">฿${rev.toLocaleString()} (${pct}%)</span></div><div style="height:6px;background:var(--gray-200);border-radius:3px"><div style="height:100%;width:${pct}%;background:var(--blue);border-radius:3px"></div></div></div>`;});
+  const [bk, hsnap] = await Promise.all([
+    db.collection('bookings').where('status','==','confirmed').get(),
+    db.collection('places').where('category','==','hotel').get()
+  ]);
+  const hotels = {}; hsnap.docs.forEach(d => { hotels[d.id] = { name: d.data().name||'', package: d.data().package||'premium' }; });
+  let gmv=0, commTotal=0, payoutTotal=0; const byHotel={};
+  bk.docs.forEach(doc => {
+    const d = doc.data();
+    const amt = Number(d.totalPrice||0);
+    const h = hotels[d.hotelId] || {};
+    const pkg = h.package || 'premium', rate = rateForPackage(pkg);
+    const comm = Math.round(amt*rate/100);
+    const fee = Math.round(amt*PAYMENT_FEE_RATE/100);
+    const payout = amt - comm - fee;
+    gmv += amt; commTotal += comm; payoutTotal += payout;
+    const key = d.hotelId || ('_'+(d.hotelName||'?'));
+    if(!byHotel[key]) byHotel[key] = { id: d.hotelId||'', name:(h.name||d.hotelName||'ไม่ทราบชื่อ'), pkg, rate, gmv:0, comm:0, payout:0, count:0 };
+    byHotel[key].gmv += amt; byHotel[key].comm += comm; byHotel[key].payout += payout; byHotel[key].count++;
+  });
+  document.getElementById('revTotal').textContent = gmv.toLocaleString();
+  document.getElementById('revCommission').textContent = commTotal.toLocaleString();
+  document.getElementById('revPayout').textContent = payoutTotal.toLocaleString();
+  document.getElementById('revCount').textContent = bk.size;
+  const el = document.getElementById('revenueByHotel');
+  const sorted = Object.values(byHotel).sort((a,b) => b.gmv - a.gmv);
+  if(!sorted.length){ el.innerHTML='<div class="empty-state"><p>ยังไม่มีรายได้</p></div>'; return; }
+  let html = '<div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left;color:#8A8A93;border-bottom:2px solid #1A1A22"><th style="padding:8px">โรงแรม</th><th style="padding:8px">เทียร์ (แอดมินตั้ง)</th><th style="padding:8px;text-align:right">ยอดจอง</th><th style="padding:8px;text-align:right">คอม %</th><th style="padding:8px;text-align:right">ค่าคอมเราได้</th><th style="padding:8px;text-align:right">จ่ายโรงแรม</th></tr></thead><tbody>';
+  sorted.forEach(h => {
+    const opts = ['starter','growth','premium'].map(p => `<option value="${p}" ${p===h.pkg?'selected':''}>${PACKAGE_LABEL[p]} · ${COMMISSION_RATES[p]}%</option>`).join('');
+    const sel = h.id ? `<select onchange="setHotelTier('${h.id}', this.value)" style="padding:5px;border:1px solid #e4e7ee;border-radius:7px">${opts}</select>` : '<span style="color:#aaa">—</span>';
+    html += `<tr style="border-bottom:1px solid #eef0f4"><td style="padding:8px">${h.name} <span style="color:#8A8A93;font-size:11px">(${h.count})</span></td><td style="padding:8px">${sel}</td><td style="padding:8px;text-align:right">฿${h.gmv.toLocaleString()}</td><td style="padding:8px;text-align:right">${h.rate}%</td><td style="padding:8px;text-align:right;font-weight:700;color:#16A05C">฿${h.comm.toLocaleString()}</td><td style="padding:8px;text-align:right">฿${h.payout.toLocaleString()}</td></tr>`;
+  });
+  html += '</tbody></table></div>';
+  el.innerHTML = html;
+}
+async function setHotelTier(hotelId, pkg){
+  await db.collection('places').doc(hotelId).update({ package: pkg });
+  if(typeof _settlementHotels!=='undefined'){ const h=_settlementHotels.find(x=>x.id===hotelId); if(h) h.package=pkg; }
+  loadRevenue(); // คำนวณคอมใหม่อัตโนมัติ
 }
 
 async function loadRooms(){
