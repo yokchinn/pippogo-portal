@@ -1870,6 +1870,83 @@ async function setHotelTierDetail(hotelId, pkg){
   openHotelDetail(hotelId);
 }
 
+// ─── BIZ OVERVIEW (หน้าแรกฝั่งโรงแรม) ───────────────────────
+let _bizBookings = [], _bizRate = 11.5, _bizCalMonth = null, _bizFrom = null, _bizTo = null;
+async function loadBizOverview(){
+  const body = document.getElementById('bizOverviewBody');
+  body.innerHTML = '<div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div>';
+  if(!currentBizId){ body.innerHTML = '<p style="color:#8A8A93">ยังไม่มีข้อมูลโรงแรม (ต้องได้รับการ Approve ก่อน)</p>'; return; }
+  const hdoc = await db.collection('places').doc(currentBizId).get();
+  _bizRate = rateForPackage((hdoc.data()||{}).package || 'premium');
+  const snap = await db.collection('bookings').where('hotelId','==',currentBizId).get();
+  _bizBookings = snap.docs.map(d => { const x = d.data(); return {
+    ref: x.bookingRef, guest: x.guestName, room: x.roomName,
+    ci: (x.checkIn && x.checkIn.toDate) ? x.checkIn.toDate() : null,
+    co: (x.checkOut && x.checkOut.toDate) ? x.checkOut.toDate() : null,
+    amt: Number(x.totalPrice||0), guests: Number(x.adults||0)+Number(x.children||0),
+    dogs: Number(x.dogs||0), cats: Number(x.cats||0), status: x.status
+  }; }).filter(b => b.status !== 'cancelled' && b.status !== 'refunded');
+  const now = new Date();
+  _bizCalMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  _bizFrom = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+  _bizTo = now.toISOString().slice(0,10);
+  renderBizOverview();
+}
+function onBizRange(){ _bizFrom = document.getElementById('bizFrom').value; _bizTo = document.getElementById('bizTo').value; renderBizOverview(); }
+function changeBizMonth(delta){ _bizCalMonth = new Date(_bizCalMonth.getFullYear(), _bizCalMonth.getMonth()+delta, 1); renderBizOverview(); }
+function renderBizOverview(){
+  const body = document.getElementById('bizOverviewBody');
+  const today = new Date(); today.setHours(0,0,0,0);
+  const upcoming = _bizBookings.filter(b => b.ci && b.ci >= today).sort((a,b) => a.ci - b.ci);
+  const staying = _bizBookings.filter(b => b.ci && b.co && b.ci <= today && today < b.co);
+  const guestsToday = staying.reduce((s,b) => s + b.guests, 0);
+  const petsToday = staying.reduce((s,b) => s + b.dogs + b.cats, 0);
+  const from = new Date(_bizFrom + 'T00:00:00'), to = new Date(_bizTo + 'T23:59:59');
+  let gmv = 0; _bizBookings.forEach(b => { if(b.ci && b.ci >= from && b.ci <= to) gmv += b.amt; });
+  const comm = Math.round(gmv * _bizRate / 100), fee = Math.round(gmv * PAYMENT_FEE_RATE / 100), net = gmv - comm - fee;
+  const money = n => '฿' + Number(Math.round(n)).toLocaleString();
+  const stat = (l,v,col) => '<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:14px;flex:1;min-width:150px"><div style="font-size:11px;color:#8A8A93">'+l+'</div><div style="font-size:22px;font-weight:700'+(col?';color:'+col:'')+'">'+v+'</div></div>';
+  let html = '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">';
+  html += stat('🧍 ผู้เข้าพักวันนี้', guestsToday + ' ท่าน');
+  html += stat('🐾 สัตว์เลี้ยงวันนี้', petsToday + ' ตัว');
+  html += stat('📅 การจองที่กำลังมา', upcoming.length + ' รายการ', '#2561E4');
+  html += '</div>';
+  html += '<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:16px;margin-bottom:16px">';
+  html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px"><div style="font-weight:700">💰 รายได้ (เลือกช่วงวันที่)</div>';
+  html += '<div style="display:flex;gap:6px;align-items:center"><input type="date" id="bizFrom" value="'+_bizFrom+'" onchange="onBizRange()" style="padding:6px;border:1px solid #e4e7ee;border-radius:7px"><span>→</span><input type="date" id="bizTo" value="'+_bizTo+'" onchange="onBizRange()" style="padding:6px;border:1px solid #e4e7ee;border-radius:7px"></div></div>';
+  html += '<div style="display:flex;gap:12px;flex-wrap:wrap">' + stat('ยอดจองรวม', money(gmv)) + stat('หักคอม '+_bizRate+'% + ค่าธรรมเนียม', '−'+money(comm+fee), '#D9526B') + stat('ยอดคุณได้รับ', money(net), '#16A05C') + '</div></div>';
+  html += renderBizCalendar(today);
+  html += '<div style="font-weight:700;margin:18px 0 8px">📋 การจองที่กำลังมาถึง</div>';
+  if(upcoming.length){
+    html += '<div style="display:flex;flex-direction:column;gap:6px">';
+    upcoming.slice(0,8).forEach(b => {
+      html += '<div style="display:flex;justify-content:space-between;background:#fff;border:1px solid #eceff4;border-radius:8px;padding:10px 12px;font-size:13px"><span><b>'+(b.guest||'-')+'</b> <span style="color:#8A8A93">'+(b.room||'')+'</span><br><span style="color:#8A8A93;font-size:11px">เข้าพัก '+(b.ci?b.ci.toLocaleDateString('th-TH'):'-')+(b.co?(' → '+b.co.toLocaleDateString('th-TH')):'')+' · 🐾 '+(b.dogs+b.cats)+' ตัว</span></span><span style="font-weight:600">฿'+b.amt.toLocaleString()+'</span></div>';
+    });
+    html += '</div>';
+  } else { html += '<div style="color:#8A8A93;font-size:13px">ยังไม่มีการจองที่กำลังมาถึง</div>'; }
+  body.innerHTML = html;
+}
+function renderBizCalendar(today){
+  const y = _bizCalMonth.getFullYear(), m = _bizCalMonth.getMonth();
+  const monthNames = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const startW = new Date(y,m,1).getDay(), daysInMonth = new Date(y,m+1,0).getDate();
+  let html = '<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:16px">';
+  html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><button onclick="changeBizMonth(-1)" style="border:none;background:#f5f6fa;border-radius:8px;padding:6px 12px;cursor:pointer">‹</button><div style="font-weight:700">📅 ปฏิทินการเข้าพัก · '+monthNames[m]+' '+(y+543)+'</div><button onclick="changeBizMonth(1)" style="border:none;background:#f5f6fa;border-radius:8px;padding:6px 12px;cursor:pointer">›</button></div>';
+  html += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">';
+  ['อา','จ','อ','พ','พฤ','ศ','ส'].forEach(d => { html += '<div style="text-align:center;font-size:11px;color:#8A8A93;font-weight:600;padding:4px">'+d+'</div>'; });
+  for(let i=0;i<startW;i++) html += '<div></div>';
+  for(let day=1;day<=daysInMonth;day++){
+    const cellDate = new Date(y,m,day);
+    const bks = _bizBookings.filter(b => b.ci && b.co && cellDate >= new Date(b.ci.getFullYear(),b.ci.getMonth(),b.ci.getDate()) && cellDate < new Date(b.co.getFullYear(),b.co.getMonth(),b.co.getDate()));
+    const guests = bks.reduce((s,b) => s + b.guests, 0);
+    const isToday = cellDate.getFullYear()===today.getFullYear() && cellDate.getMonth()===today.getMonth() && cellDate.getDate()===today.getDate();
+    const tip = bks.length ? bks.map(b => (b.guest||'ลูกค้า')+' ('+(b.room||'ห้อง')+') 🐾'+(b.dogs+b.cats)).join('\n') : '';
+    html += '<div title="'+tip.replace(/"/g,'')+'" style="min-height:54px;border:1px solid '+(isToday?'#2561E4':'#eef0f4')+';border-radius:8px;padding:4px;background:'+(bks.length?'#e8f0fd':'#fff')+';cursor:'+(bks.length?'help':'default')+'"><div style="font-size:12px;font-weight:600;color:'+(isToday?'#2561E4':'#333')+'">'+day+'</div>'+(bks.length?'<div style="font-size:10px;color:#2561E4;font-weight:700;margin-top:2px">'+guests+' ท่าน</div>':'')+'</div>';
+  }
+  html += '</div><div style="font-size:11px;color:#8A8A93;margin-top:8px">* เอาเมาส์ชี้วันที่มีผู้เข้าพัก เพื่อดูรายชื่อลูกค้า</div></div>';
+  return html;
+}
+
 async function loadRooms(){
   const el=document.getElementById('roomList');if(!currentBizId){el.innerHTML='<div class="empty-state"><div class="empty-icon">🛏</div><p>ยังไม่มีข้อมูลโรงแรม</p></div>';return;}
   el.innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
