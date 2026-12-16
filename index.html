@@ -1712,7 +1712,7 @@ function renderPlaces(places){
   if(!places.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">📍</div><p>ไม่พบสถานที่</p></div>';return;}
   el.innerHTML='<div class="card"><table><thead><tr><th>ประเภท</th><th>ชื่อ</th><th>จังหวัด</th><th>เบอร์</th><th>แก้ไขล่าสุด</th><th>สถานะ</th><th></th></tr></thead><tbody id="placesTbody"></tbody></table></div>';
   const tbody=document.getElementById('placesTbody');const catMap={hotel:'🏨',cafe:'🍽️',mall:'🏬',attraction:'🌳',vet:'🏥',petshop:'🛍️',grooming:'✂️',boarding:'🏡'};
-  places.forEach(d=>{const lastEdit=d.lastEditedAt?new Date(d.lastEditedAt.seconds*1000).toLocaleDateString('th-TH'):'-';const lastEditor=d.lastEditedBy||'-';const displayName=d.nameThai||d.name||d.nameEnglish||'-';const subName=d.nameEnglish||'';tbody.innerHTML+=`<tr><td>${catMap[d.category]||'📍'} ${d.category||'-'}</td><td><strong>${displayName}</strong>${subName&&subName!==displayName?`<br><span style="font-size:11px;color:var(--gray-500)">${subName}</span>`:''}</td><td>${d.province||'-'}</td><td>${d.phone||'-'}</td><td style="font-size:11px;color:var(--gray-500)">${lastEdit!=='-'?`${lastEdit}<br><span style="color:var(--blue)">${lastEditor}</span>`:'-'}</td><td><span class="badge badge-approved">Live</span></td><td><div class="action-row"><button class="btn-icon btn-view" onclick="openEditPlace('${d.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deletePlace('${d.id}')">ลบ</button></div></td></tr>`;});
+  places.forEach(d=>{const lastEdit=d.lastEditedAt?new Date(d.lastEditedAt.seconds*1000).toLocaleDateString('th-TH'):'-';const lastEditor=d.lastEditedBy||'-';const displayName=d.nameThai||d.name||d.nameEnglish||'-';const subName=d.nameEnglish||'';tbody.innerHTML+=`<tr><td>${catMap[d.category]||'📍'} ${d.category||'-'}</td><td><strong>${displayName}</strong>${subName&&subName!==displayName?`<br><span style="font-size:11px;color:var(--gray-500)">${subName}</span>`:''}</td><td>${d.province||'-'}</td><td>${d.phone||'-'}</td><td style="font-size:11px;color:var(--gray-500)">${lastEdit!=='-'?`${lastEdit}<br><span style="color:var(--blue)">${lastEditor}</span>`:'-'}</td><td><span class="badge badge-approved">Live</span>${d.category==='hotel'?`<div style="margin-top:6px"><select onchange="setHotelTierPlaces('${d.id}',this.value)" title="ตั้งเทียร์โรงแรม (คิดคอมอัตโนมัติ)" style="padding:4px;border:1px solid #e4e7ee;border-radius:6px;font-size:11px">${['starter','growth','premium'].map(p=>`<option value="${p}" ${((d.package||'premium')===p)?'selected':''}>${PACKAGE_LABEL[p]} ${COMMISSION_RATES[p]}%</option>`).join('')}</select></div>`:''}</td><td><div class="action-row"><button class="btn-icon btn-view" onclick="openEditPlace('${d.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deletePlace('${d.id}')">ลบ</button></div></td></tr>`;});
 }
 async function deletePlace(id){if(!confirm('ลบสถานที่นี้ออกจากแอปด้วย?'))return;await db.collection('places').doc(id).delete();loadPlaces('all');}
 
@@ -1868,6 +1868,10 @@ async function openHotelDetail(hotelId){
 async function setHotelTierDetail(hotelId, pkg){
   await db.collection('places').doc(hotelId).update({ package: pkg });
   openHotelDetail(hotelId);
+}
+// ตั้งเทียร์จากหน้า "สถานที่ทั้งหมด" (บันทึกทันที คิดคอมตามเทียร์อัตโนมัติ)
+async function setHotelTierPlaces(id, pkg){
+  await db.collection('places').doc(id).update({ package: pkg });
 }
 
 // ─── BIZ OVERVIEW (หน้าแรกฝั่งโรงแรม) ───────────────────────
