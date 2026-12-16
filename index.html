@@ -2913,6 +2913,23 @@ async function setPlaceFeatured(id, category, make){
     loadPlaces(window._placesFilter||'all', true);
   } catch(e){ alert('ไม่สำเร็จ: '+e.message); }
 }
+// ป้ายมุมขวาล่างบนการ์ดคอนโดแนะนำในแอป
+const RES_BADGE_PRESETS = ['🔥 กำลังเป็นที่นิยม','💰 ราคาคุ้มค่า','🚉 ใกล้รถไฟฟ้า','🐾 ส่วนกลางสัตว์ปัง','🆕 โครงการใหม่','✨ แนะนำพิเศษ'];
+async function setResidenceBadge(id){
+  const cur = allResidencesCache.find(r=>r.id===id);
+  const list = RES_BADGE_PRESETS.map((p,i)=>(i+1)+'. '+p).join('\n');
+  const ans = prompt('ตั้งป้ายมุมขวาล่าง (แสดงบนการ์ดคอนโดแนะนำในแอป)\n\n'+list+'\n\n• พิมพ์เลข 1-'+RES_BADGE_PRESETS.length+' เพื่อเลือก\n• หรือพิมพ์ข้อความเอง\n• เว้นว่างแล้วกด OK = ลบป้าย', cur&&cur.featuredBadge||'');
+  if(ans===null) return;
+  let badge = ans.trim();
+  const n = parseInt(badge,10);
+  if(badge && !isNaN(n) && String(n)===badge && n>=1 && n<=RES_BADGE_PRESETS.length) badge = RES_BADGE_PRESETS[n-1];
+  try{
+    await db.collection('residences').doc(id).update({featuredBadge: badge});
+    if(cur) cur.featuredBadge = badge;
+    renderResidencesFiltered();
+  }catch(e){ alert('ไม่สำเร็จ: '+e.message); }
+}
+
 // ปักหมุด "คอนโดแนะนำ" — ได้ทีละ 1 อัน (กดอันใหม่ อันเก่าปลดอัตโนมัติ)
 async function setResidenceFeatured(id, makeFeatured){
   makeFeatured = (makeFeatured===true || makeFeatured==='true');
@@ -2950,7 +2967,7 @@ function renderResidences(rows){
       ? '<span style="color:var(--green);font-size:15px" title="มีพิกัดแล้ว">●</span>'
       : '<span style="color:var(--red);font-size:15px" title="ยังไม่มีพิกัด">○</span>';
     const dev = r.developer ? `<br><span style="font-size:11px;color:var(--gray-500)">${resEsc(r.developer)}</span>` : '';
-    html += `<tr${r.featured?' style="background:#FFFBEA"':''}><td><strong>${resEsc(r.name)||'-'}</strong>${r.featured?' <span style="background:#FFD106;color:#5c4a00;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px">⭐ คอนโดแนะนำ</span>':''}${dev}</td><td>${resEsc(r.area)||'-'}</td><td>${resEsc(price)}</td><td>${stBadge[r.status]||stBadge.unknown}</td><td style="text-align:center">${geo}</td><td><div class="action-row"><button class="btn-icon" onclick="setResidenceFeatured('${r.id}',${r.featured?'false':'true'})" title="ตั้งเป็นคอนโดแนะนำ (ขึ้นเป็นอันแรก)" style="background:${r.featured?'#FFD106':'#eef2ff'};color:${r.featured?'#5c4a00':'#2561E4'}">${r.featured?'★ แนะนำอยู่':'☆ ปักหมุด'}</button><button class="btn-icon btn-view" onclick="openEditResidence('${r.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deleteResidence('${r.id}')">ลบ</button></div></td></tr>`;
+    html += `<tr${r.featured?' style="background:#FFFBEA"':''}><td><strong>${resEsc(r.name)||'-'}</strong>${r.featured?' <span style="background:#FFD106;color:#5c4a00;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px">⭐ คอนโดแนะนำ</span>':''}${dev}</td><td>${resEsc(r.area)||'-'}</td><td>${resEsc(price)}</td><td>${stBadge[r.status]||stBadge.unknown}</td><td style="text-align:center">${geo}</td><td><div class="action-row"><button class="btn-icon" onclick="setResidenceFeatured('${r.id}',${r.featured?'false':'true'})" title="ตั้งเป็นคอนโดแนะนำ (ขึ้นเป็นอันแรก)" style="background:${r.featured?'#FFD106':'#eef2ff'};color:${r.featured?'#5c4a00':'#2561E4'}">${r.featured?'★ แนะนำอยู่':'☆ ปักหมุด'}</button>${r.featured?`<button class="btn-icon" onclick="setResidenceBadge('${r.id}')" title="ตั้งป้ายมุมขวาล่างในแอป" style="background:#eafaf0;color:#2E9E5B">🏷️ ${r.featuredBadge?resEsc(r.featuredBadge):'ตั้งป้าย'}</button>`:''}<button class="btn-icon btn-view" onclick="openEditResidence('${r.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deleteResidence('${r.id}')">ลบ</button></div></td></tr>`;
   });
   html += '</tbody></table></div>';
   el.innerHTML = html;
