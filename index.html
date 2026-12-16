@@ -1730,7 +1730,7 @@ function renderPlaces(places){
   if(!places.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">📍</div><p>ไม่พบสถานที่</p></div>';return;}
   el.innerHTML='<div class="card"><table><thead><tr><th>ประเภท</th><th>ชื่อ</th><th>จังหวัด</th><th>เบอร์</th><th>แก้ไขล่าสุด</th><th>สถานะ</th><th></th></tr></thead><tbody id="placesTbody"></tbody></table></div>';
   const tbody=document.getElementById('placesTbody');const catMap={hotel:'🏨',cafe:'🍽️',mall:'🏬',attraction:'🌳',vet:'🏥',petshop:'🛍️',grooming:'✂️',boarding:'🏡'};
-  places.forEach(d=>{const lastEdit=d.lastEditedAt?new Date(d.lastEditedAt.seconds*1000).toLocaleDateString('th-TH'):'-';const lastEditor=d.lastEditedBy||'-';const displayName=d.nameThai||d.name||d.nameEnglish||'-';const subName=d.nameEnglish||'';tbody.innerHTML+=`<tr><td>${catMap[d.category]||'📍'} ${d.category||'-'}</td><td><strong>${displayName}</strong>${subName&&subName!==displayName?`<br><span style="font-size:11px;color:var(--gray-500)">${subName}</span>`:''}</td><td>${d.province||'-'}</td><td>${d.phone||'-'}</td><td style="font-size:11px;color:var(--gray-500)">${lastEdit!=='-'?`${lastEdit}<br><span style="color:var(--blue)">${lastEditor}</span>`:'-'}</td><td><span class="badge badge-approved">Live</span>${d.category==='hotel'?`<div style="margin-top:6px"><span style="background:#e8f0fd;color:#2561E4;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700">${PACKAGE_LABEL[d.package||'premium']} ${COMMISSION_RATES[d.package||'premium']}%</span><br><button onclick="openTierModal('${d.id}','${(d.nameThai||d.name||'').replace(/'/g,'')}','${d.package||'premium'}',function(){loadPlaces(window._placesFilter||'all',true)})" style="font-size:10px;color:#2561E4;background:none;border:none;cursor:pointer;text-decoration:underline;padding:2px 0;margin-top:2px">🔒 เปลี่ยนเทียร์</button></div>`:''}</td><td><div class="action-row"><button class="btn-icon btn-view" onclick="openEditPlace('${d.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deletePlace('${d.id}')">ลบ</button></div></td></tr>`;});
+  [...places].sort((a,b)=>((b.featured===true)?1:0)-((a.featured===true)?1:0)).forEach(d=>{const lastEdit=d.lastEditedAt?new Date(d.lastEditedAt.seconds*1000).toLocaleDateString('th-TH'):'-';const lastEditor=d.lastEditedBy||'-';const displayName=d.nameThai||d.name||d.nameEnglish||'-';const subName=d.nameEnglish||'';tbody.innerHTML+=`<tr><td>${catMap[d.category]||'📍'} ${d.category||'-'}</td><td><strong>${displayName}</strong>${d.featured?` <span style="background:#FFD106;color:#5c4a00;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px">⭐ แนะนำ</span>`:''}${subName&&subName!==displayName?`<br><span style="font-size:11px;color:var(--gray-500)">${subName}</span>`:''}</td><td>${d.province||'-'}</td><td>${d.phone||'-'}</td><td style="font-size:11px;color:var(--gray-500)">${lastEdit!=='-'?`${lastEdit}<br><span style="color:var(--blue)">${lastEditor}</span>`:'-'}</td><td><span class="badge badge-approved">Live</span>${d.category==='hotel'?`<div style="margin-top:6px"><span style="background:#e8f0fd;color:#2561E4;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700">${PACKAGE_LABEL[d.package||'premium']} ${COMMISSION_RATES[d.package||'premium']}%</span><br><button onclick="openTierModal('${d.id}','${(d.nameThai||d.name||'').replace(/'/g,'')}','${d.package||'premium'}',function(){loadPlaces(window._placesFilter||'all',true)})" style="font-size:10px;color:#2561E4;background:none;border:none;cursor:pointer;text-decoration:underline;padding:2px 0;margin-top:2px">🔒 เปลี่ยนเทียร์</button></div>`:''}</td><td><div class="action-row"><button class="btn-icon" onclick="setPlaceFeatured('${d.id}','${d.category||''}',${d.featured?'false':'true'})" title="ปักหมุดร้านแนะนำ (ขึ้นเป็นอันแรก · 1 อัน/หมวด)" style="background:${d.featured?'#FFD106':'#fff7d6'};color:#5c4a00">${d.featured?'★ แนะนำอยู่':'☆ ปักหมุด'}</button><button class="btn-icon btn-view" onclick="openEditPlace('${d.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deletePlace('${d.id}')">ลบ</button></div></td></tr>`;});
 }
 async function deletePlace(id){if(!confirm('ลบสถานที่นี้ออกจากแอปด้วย?'))return;await db.collection('places').doc(id).delete();loadPlaces('all');}
 
@@ -2899,6 +2899,20 @@ function renderResidencesFiltered(){
   renderResidences(rows);
 }
 
+// ปักหมุด "ร้านแนะนำ" ในหน้าสถานที่ — 1 อันต่อหมวด (กดอันใหม่ อันเก่าในหมวดเดียวกันปลดอัตโนมัติ)
+async function setPlaceFeatured(id, category, make){
+  make = (make===true || make==='true');
+  try {
+    if(make){
+      const snap = await db.collection('places').where('category','==',category).get();
+      for(const doc of snap.docs){ if(doc.id!==id && doc.data().featured===true) await doc.ref.update({featured:false}); }
+      await db.collection('places').doc(id).update({featured:true, featuredAt:firebase.firestore.FieldValue.serverTimestamp()});
+    } else {
+      await db.collection('places').doc(id).update({featured:false});
+    }
+    loadPlaces(window._placesFilter||'all', true);
+  } catch(e){ alert('ไม่สำเร็จ: '+e.message); }
+}
 // ปักหมุด "คอนโดแนะนำ" — ได้ทีละ 1 อัน (กดอันใหม่ อันเก่าปลดอัตโนมัติ)
 async function setResidenceFeatured(id, makeFeatured){
   makeFeatured = (makeFeatured===true || makeFeatured==='true');
