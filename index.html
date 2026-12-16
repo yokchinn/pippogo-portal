@@ -241,7 +241,8 @@ tr:hover td{background:var(--gray-50);}
       </div>
       <div id="bizNav" style="display:none">
         <div class="nav-section" id="bizNavTitle">ธุรกิจของฉัน</div>
-        <button class="nav-item active" onclick="goPage('bizInfo')"><span>📝</span> ข้อมูลธุรกิจ</button>
+        <button class="nav-item active" onclick="goPage('bizOverview')"><span>📊</span> ภาพรวม</button>
+        <button class="nav-item" onclick="goPage('bizInfo')"><span>📝</span> ข้อมูลธุรกิจ</button>
         <button class="nav-item" id="navRooms" style="display:none" onclick="goPage('bizRooms')"><span>🛏</span> ห้องพัก</button>
         <button class="nav-item" onclick="goPage('bizBookings')"><span>📋</span> การจอง</button>
         <button class="nav-item" onclick="goPage('bizSettlement')"><span>💵</span> รายได้ / Settlement</button>
@@ -478,6 +479,10 @@ tr:hover td{background:var(--gray-50);}
           <button class="btn btn-primary btn-sm" onclick="openInviteAdminModal()">+ เชิญ Admin ใหม่</button>
         </div>
         <div id="adminTeamList"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div>
+      </div>
+      <div class="page" id="page-bizOverview">
+        <div class="page-title">ภาพรวม 📊</div><div class="page-sub">สรุปการเข้าพัก การจอง และรายได้ของคุณ</div>
+        <div id="bizOverviewBody"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div>
       </div>
       <div class="page" id="page-bizInfo">
         <div class="page-title" id="bizInfoTitle">ข้อมูลธุรกิจ</div>
@@ -1214,7 +1219,7 @@ auth.onAuthStateChanged(async(user)=>{
       document.getElementById('bizTypeBadge').textContent=biz.label||'';document.getElementById('bizTypeBadge').style.display='inline';
       document.getElementById('portalLabel').textContent='Business Portal';document.getElementById('adminNav').style.display='none';document.getElementById('bizNav').style.display='block';
       document.getElementById('navRooms').style.display=biz.hasRooms?'flex':'none';
-      loadBizForm();goPage('bizInfo');
+      loadBizForm();goPage('bizOverview');
       if(isAdmin) injectViewSwitch(false);   // ปุ่มกลับ Admin
     } else if(isAdmin){
       // Admin อยากดูมุมมองโรงแรม แต่ยังไม่มีบัญชีผู้ประกอบการผูกกับเมลนี้ → โชว์หน้าตัวอย่าง
@@ -1286,6 +1291,7 @@ function goPage(pageId){
   if(pageId==='adminBookings')loadAdminBookings();
   if(pageId==='adminSettlement')loadSettlementHotels();
   if(pageId==='bizSettlement')loadBizSettlement();
+  if(pageId==='bizOverview')loadBizOverview();
   if(pageId==='adminReviewMod')loadReviewMod();
   if(pageId==='adminFeatured')loadFeatured();
   if(pageId==='adminInbox')loadInbox();
