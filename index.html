@@ -409,7 +409,7 @@ tr:hover td{background:var(--gray-50);}
       </div>
 
       <div class="page" id="page-adminBookings">
-        <div class="page-title">Bookings ทั้งหมด</div><div class="page-sub">การจองโรงแรมจากแอป PippoGO</div>
+        <div class="page-title">Booking Operations 📋</div><div class="page-sub">จัดการรอบการจอง: ใหม่ → รอโรงแรมยืนยัน → ตรวจสอบเข้าพัก → จ่ายโรงแรม</div>
         <div id="adminBookingList"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div>
       </div>
       <div class="page" id="page-adminSettlement">
@@ -635,6 +635,23 @@ tr:hover td{background:var(--gray-50);}
   <div class="modal" style="max-width:820px">
     <div class="modal-header"><h3 id="hdTitle">🏨 รายละเอียดโรงแรม</h3><button class="modal-close" onclick="closeModal('hotelDetailModal')">✕</button></div>
     <div class="modal-body"><div id="hdBody"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div></div>
+  </div>
+</div>
+<div class="modal-overlay" id="tierModal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><h3>🔒 เปลี่ยนเทียร์โรงแรม</h3><button class="modal-close" onclick="closeModal('tierModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="tierModalHotel" style="font-weight:700;font-size:15px;margin-bottom:4px"></div>
+      <div style="font-size:12px;color:#8A8A93;margin-bottom:14px">เทียร์ปัจจุบัน: <b id="tierModalCurrent"></b></div>
+      <label style="font-size:12px;color:#8A8A93">เลือกเทียร์ใหม่</label>
+      <select id="tierModalSelect" style="width:100%;padding:11px;border:1px solid #e4e7ee;border-radius:8px;margin-top:4px;font-size:14px">
+        <option value="starter">Starter · คอม 16.5%</option>
+        <option value="growth">Growth · คอม 13.5%</option>
+        <option value="premium">Premium · คอม 11.5%</option>
+      </select>
+      <div style="background:#fff6e0;border-radius:8px;padding:10px;font-size:12px;color:#7a5c00;margin-top:12px">⚠️ การเปลี่ยนเทียร์มีผลต่อการคิดค่าคอมมิชชันของโรงแรมนี้ทันที และระบบจะบันทึกว่าใครเป็นผู้เปลี่ยน</div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-sm" onclick="closeModal('tierModal')" style="background:var(--gray-100);color:var(--gray-700)">ยกเลิก</button><button class="btn btn-primary btn-sm" onclick="confirmTierChange()">✓ ยืนยันเปลี่ยนเทียร์</button></div>
   </div>
 </div>
 <div class="modal-overlay" id="addPlaceModal">
@@ -1681,6 +1698,7 @@ async function approveUser(id){const doc=await db.collection('business_accounts'
 async function deleteUser(id){if(!confirm('ลบผู้ประกอบการนี้?'))return;await db.collection('business_accounts').doc(id).delete();loadUsers();}
 
 async function loadPlaces(filter,force=false){
+  window._placesFilter=filter;
   const el=document.getElementById('placesList');el.innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
   allPlacesCache=[];let lastDoc=null;
   while(true){let q=db.collection('places');if(filter!=='all')q=q.where('category','==',filter);q=q.orderBy('__name__').limit(1000);if(lastDoc)q=q.startAfter(lastDoc);const snap=await q.get();if(snap.empty)break;allPlacesCache.push(...snap.docs.map(d=>({id:d.id,...d.data()})));lastDoc=snap.docs[snap.docs.length-1];if(snap.docs.length<1000)break;}
@@ -1712,7 +1730,7 @@ function renderPlaces(places){
   if(!places.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">📍</div><p>ไม่พบสถานที่</p></div>';return;}
   el.innerHTML='<div class="card"><table><thead><tr><th>ประเภท</th><th>ชื่อ</th><th>จังหวัด</th><th>เบอร์</th><th>แก้ไขล่าสุด</th><th>สถานะ</th><th></th></tr></thead><tbody id="placesTbody"></tbody></table></div>';
   const tbody=document.getElementById('placesTbody');const catMap={hotel:'🏨',cafe:'🍽️',mall:'🏬',attraction:'🌳',vet:'🏥',petshop:'🛍️',grooming:'✂️',boarding:'🏡'};
-  places.forEach(d=>{const lastEdit=d.lastEditedAt?new Date(d.lastEditedAt.seconds*1000).toLocaleDateString('th-TH'):'-';const lastEditor=d.lastEditedBy||'-';const displayName=d.nameThai||d.name||d.nameEnglish||'-';const subName=d.nameEnglish||'';tbody.innerHTML+=`<tr><td>${catMap[d.category]||'📍'} ${d.category||'-'}</td><td><strong>${displayName}</strong>${subName&&subName!==displayName?`<br><span style="font-size:11px;color:var(--gray-500)">${subName}</span>`:''}</td><td>${d.province||'-'}</td><td>${d.phone||'-'}</td><td style="font-size:11px;color:var(--gray-500)">${lastEdit!=='-'?`${lastEdit}<br><span style="color:var(--blue)">${lastEditor}</span>`:'-'}</td><td><span class="badge badge-approved">Live</span>${d.category==='hotel'?`<div style="margin-top:6px"><select onchange="setHotelTierPlaces('${d.id}',this.value)" title="ตั้งเทียร์โรงแรม (คิดคอมอัตโนมัติ)" style="padding:4px;border:1px solid #e4e7ee;border-radius:6px;font-size:11px">${['starter','growth','premium'].map(p=>`<option value="${p}" ${((d.package||'premium')===p)?'selected':''}>${PACKAGE_LABEL[p]} ${COMMISSION_RATES[p]}%</option>`).join('')}</select></div>`:''}</td><td><div class="action-row"><button class="btn-icon btn-view" onclick="openEditPlace('${d.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deletePlace('${d.id}')">ลบ</button></div></td></tr>`;});
+  places.forEach(d=>{const lastEdit=d.lastEditedAt?new Date(d.lastEditedAt.seconds*1000).toLocaleDateString('th-TH'):'-';const lastEditor=d.lastEditedBy||'-';const displayName=d.nameThai||d.name||d.nameEnglish||'-';const subName=d.nameEnglish||'';tbody.innerHTML+=`<tr><td>${catMap[d.category]||'📍'} ${d.category||'-'}</td><td><strong>${displayName}</strong>${subName&&subName!==displayName?`<br><span style="font-size:11px;color:var(--gray-500)">${subName}</span>`:''}</td><td>${d.province||'-'}</td><td>${d.phone||'-'}</td><td style="font-size:11px;color:var(--gray-500)">${lastEdit!=='-'?`${lastEdit}<br><span style="color:var(--blue)">${lastEditor}</span>`:'-'}</td><td><span class="badge badge-approved">Live</span>${d.category==='hotel'?`<div style="margin-top:6px"><span style="background:#e8f0fd;color:#2561E4;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700">${PACKAGE_LABEL[d.package||'premium']} ${COMMISSION_RATES[d.package||'premium']}%</span><br><button onclick="openTierModal('${d.id}','${(d.nameThai||d.name||'').replace(/'/g,'')}','${d.package||'premium'}',function(){loadPlaces(window._placesFilter||'all',true)})" style="font-size:10px;color:#2561E4;background:none;border:none;cursor:pointer;text-decoration:underline;padding:2px 0;margin-top:2px">🔒 เปลี่ยนเทียร์</button></div>`:''}</td><td><div class="action-row"><button class="btn-icon btn-view" onclick="openEditPlace('${d.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deletePlace('${d.id}')">ลบ</button></div></td></tr>`;});
 }
 async function deletePlace(id){if(!confirm('ลบสถานที่นี้ออกจากแอปด้วย?'))return;await db.collection('places').doc(id).delete();loadPlaces('all');}
 
@@ -1758,12 +1776,48 @@ function doExportExcel(){
   closeModal('exportModal');
 }
 
+const BK_STATUS = {
+  new:{l:'🆕 Booking ใหม่',c:'#2561E4',b:'#e8f0fd'},
+  awaiting_hotel:{l:'📞 รอโรงแรมยืนยัน',c:'#BA7517',b:'#fff6e0'},
+  confirmed:{l:'✅ ยืนยันแล้ว',c:'#16A05C',b:'#e9f7ee'},
+  awaiting_checkin:{l:'🏨 รอตรวจสอบเข้าพัก',c:'#8B5CF6',b:'#f3eefc'},
+  checked_in:{l:'🛏 เข้าพักแล้ว',c:'#8B5CF6',b:'#f3eefc'},
+  awaiting_payout:{l:'💸 รอจ่ายโรงแรม',c:'#D9526B',b:'#fdecef'},
+  paid:{l:'💰 จ่ายโรงแรมแล้ว',c:'#16A05C',b:'#e9f7ee'},
+  cancelled:{l:'❌ ยกเลิก',c:'#9A94AE',b:'#f0f0f2'},
+  refunded:{l:'↩️ คืนเงิน',c:'#9A94AE',b:'#f0f0f2'}
+};
+function bkMeta(s){ return BK_STATUS[s] || {l:(s||'-'),c:'#555',b:'#eee'}; }
 async function loadAdminBookings(){
-  const el=document.getElementById('adminBookingList');el.innerHTML='<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
-  const snap=await db.collection('bookings').orderBy('bookedAt','desc').limit(100).get();
-  if(snap.empty){el.innerHTML='<div class="empty-state"><div class="empty-icon">📋</div><p>ยังไม่มีการจอง</p></div>';return;}
-  el.innerHTML='<div class="card"><table><thead><tr><th>Ref</th><th>โรงแรม</th><th>ผู้จอง</th><th>Check-in</th><th>ราคา</th><th>สถานะ</th></tr></thead><tbody id="adminBookTbody"></tbody></table></div>';
-  const tbody=document.getElementById('adminBookTbody');snap.docs.forEach(doc=>{const d=doc.data();const ci=d.checkIn?.toDate?d.checkIn.toDate().toLocaleDateString('th-TH'):'-';tbody.innerHTML+=`<tr><td><code style="font-size:11px">${d.bookingRef}</code></td><td>${d.hotelName}</td><td>${d.guestName}</td><td>${ci}</td><td>฿${Number(d.totalPrice).toLocaleString()}</td><td><span class="badge badge-approved">${d.status}</span></td></tr>`;});
+  const el=document.getElementById('adminBookingList');
+  el.innerHTML='<div class="skeleton"></div><div class="skeleton"></div>';
+  const snap=await db.collection('bookings').orderBy('bookedAt','desc').limit(200).get();
+  const docs=snap.docs.map(d=>({id:d.id,...d.data()}));
+  const cnt=arr=>docs.filter(d=>arr.includes(d.status)).length;
+  const stat=(l,v,col)=>`<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:16px;flex:1;min-width:150px"><div style="font-size:12px;color:#8A8A93">${l}</div><div style="font-size:30px;font-weight:700;${col?'color:'+col:''}">${v}</div></div>`;
+  let html='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px">';
+  html+=stat('🆕 Booking ใหม่',cnt(['new']),'#2561E4');
+  html+=stat('📞 รอโรงแรมยืนยัน',cnt(['awaiting_hotel','pending']),'#BA7517');
+  html+=stat('🏨 รอตรวจสอบเข้าพัก',cnt(['awaiting_checkin','checked_in']),'#8B5CF6');
+  html+=stat('💸 รอจ่ายโรงแรม',cnt(['awaiting_payout','checked_out']),'#D9526B');
+  html+='</div>';
+  if(!docs.length){ el.innerHTML=html+'<div class="empty-state"><div class="empty-icon">📋</div><p>ยังไม่มีการจอง</p></div>'; return; }
+  const opts=Object.keys(BK_STATUS).map(k=>`<option value="${k}">${BK_STATUS[k].l}</option>`).join('');
+  html+='<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:16px;overflow-x:auto"><div style="font-weight:700;margin-bottom:10px">📋 รายการ Booking</div>';
+  html+='<table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left;color:#8A8A93;border-bottom:2px solid #1A1A22"><th style="padding:7px">Booking ID</th><th style="padding:7px">โรงแรม</th><th style="padding:7px">ลูกค้า</th><th style="padding:7px">Check-in</th><th style="padding:7px;text-align:right">ยอด</th><th style="padding:7px">สถานะ</th><th style="padding:7px">เปลี่ยนสถานะ</th></tr></thead><tbody>';
+  docs.forEach(d=>{
+    const ci=(d.checkIn&&d.checkIn.toDate)?d.checkIn.toDate().toLocaleDateString('th-TH'):'-';
+    const m=bkMeta(d.status);
+    html+=`<tr style="border-bottom:1px solid #eef0f4"><td style="padding:7px"><code style="font-size:11px">${d.bookingRef||d.id}</code></td><td style="padding:7px">${d.hotelName||'-'}</td><td style="padding:7px">${d.guestName||'-'}</td><td style="padding:7px">${ci}</td><td style="padding:7px;text-align:right">฿${Number(d.totalPrice||0).toLocaleString()}</td><td style="padding:7px"><span style="background:${m.b};color:${m.c};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap">${m.l}</span></td><td style="padding:7px"><select onchange="updateBookingStatus('${d.id}',this.value)" style="padding:4px;border:1px solid #e4e7ee;border-radius:6px;font-size:11px"><option value="">— เลือก —</option>${opts}</select></td></tr>`;
+  });
+  html+='</tbody></table></div>';
+  el.innerHTML=html;
+}
+async function updateBookingStatus(id,status){
+  if(!status) return;
+  const by=(firebase.auth().currentUser&&firebase.auth().currentUser.email)||'admin';
+  await db.collection('bookings').doc(id).update({ status, statusUpdatedBy:by, statusUpdatedAt:firebase.firestore.FieldValue.serverTimestamp() });
+  loadAdminBookings();
 }
 
 async function loadRevenue(){
@@ -1796,7 +1850,7 @@ async function loadRevenue(){
   let html = '<div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left;color:#8A8A93;border-bottom:2px solid #1A1A22"><th style="padding:8px">โรงแรม</th><th style="padding:8px">เทียร์ (แอดมินตั้ง)</th><th style="padding:8px;text-align:right">ยอดจอง</th><th style="padding:8px;text-align:right">คอม %</th><th style="padding:8px;text-align:right">ค่าคอมเราได้</th><th style="padding:8px;text-align:right">จ่ายโรงแรม</th></tr></thead><tbody>';
   sorted.forEach(h => {
     const opts = ['starter','growth','premium'].map(p => `<option value="${p}" ${p===h.pkg?'selected':''}>${PACKAGE_LABEL[p]} · ${COMMISSION_RATES[p]}%</option>`).join('');
-    const sel = h.id ? `<select onchange="setHotelTier('${h.id}', this.value)" style="padding:5px;border:1px solid #e4e7ee;border-radius:7px">${opts}</select>` : '<span style="color:#aaa">—</span>';
+    const sel = h.id ? `<span style="background:#e8f0fd;color:#2561E4;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700">${PACKAGE_LABEL[h.pkg]} ${h.rate}%</span> <button onclick="openTierModal('${h.id}','${(h.name||'').replace(/'/g,'')}','${h.pkg}',loadRevenue)" style="font-size:11px;color:#2561E4;background:none;border:none;cursor:pointer;text-decoration:underline">🔒 เปลี่ยน</button>` : '<span style="color:#aaa">—</span>';
     html += `<tr style="border-bottom:1px solid #eef0f4"><td style="padding:8px">${h.id?`<a onclick="openHotelDetail('${h.id}')" style="color:#2561E4;cursor:pointer;font-weight:600">${h.name}</a>`:h.name} <span style="color:#8A8A93;font-size:11px">(${h.count})</span></td><td style="padding:8px">${sel}</td><td style="padding:8px;text-align:right">฿${h.gmv.toLocaleString()}</td><td style="padding:8px;text-align:right">${h.rate}%</td><td style="padding:8px;text-align:right;font-weight:700;color:#16A05C">฿${h.comm.toLocaleString()}</td><td style="padding:8px;text-align:right">฿${h.payout.toLocaleString()}</td></tr>`;
   });
   html += '</tbody></table></div>';
@@ -1840,7 +1894,9 @@ async function openHotelDetail(hotelId){
   html += '<div style="color:#8A8A93;font-size:13px;margin-top:2px">📍 '+(h.province||'-')+(h.address?(' · '+h.address):'')+'</div>';
   html += '<div style="color:#8A8A93;font-size:13px">📞 '+(h.phone||'-')+'</div>';
   html += '<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="background:#e8f0fd;color:#2561E4;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700">แพ็กเกจ '+PACKAGE_LABEL[pkg]+' · คอม '+rate+'%</span>';
-  html += '<select onchange="setHotelTierDetail(\''+hotelId+'\', this.value)" style="padding:5px;border:1px solid #e4e7ee;border-radius:7px">'+pkgOpts+'</select></div></div></div>';
+  html += '<button onclick="openTierModal(\''+hotelId+'\',\''+((h.name||'').replace(/\x27/g,''))+'\',\''+pkg+'\',function(){openHotelDetail(\''+hotelId+'\')})" style="font-size:12px;color:#2561E4;background:none;border:1px solid #2561E4;border-radius:7px;padding:5px 12px;cursor:pointer">🔒 เปลี่ยนเทียร์</button></div>';
+  if(h.lastTierChangedBy){ html += '<div style="font-size:10px;color:#8A8A93;margin-top:4px">เปลี่ยนเทียร์ล่าสุดโดย '+h.lastTierChangedBy+'</div>'; }
+  html += '</div></div>';
   const stat = (l,v,col) => '<div style="background:#f5f6fa;border-radius:10px;padding:12px"><div style="font-size:11px;color:#8A8A93">'+l+'</div><div style="font-size:18px;font-weight:700'+(col?';color:'+col:'')+'">'+v+'</div></div>';
   html += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px">'
     + stat('Booking', cnt) + stat('ยอดจอง','฿'+gmv.toLocaleString())
@@ -1869,9 +1925,26 @@ async function setHotelTierDetail(hotelId, pkg){
   await db.collection('places').doc(hotelId).update({ package: pkg });
   openHotelDetail(hotelId);
 }
-// ตั้งเทียร์จากหน้า "สถานที่ทั้งหมด" (บันทึกทันที คิดคอมตามเทียร์อัตโนมัติ)
-async function setHotelTierPlaces(id, pkg){
-  await db.collection('places').doc(id).update({ package: pkg });
+// ─── เปลี่ยนเทียร์แบบรัดกุม (popup ยืนยัน + บันทึกผู้เปลี่ยน) ───
+let _tierTargetId = null, _tierOnDone = null;
+function openTierModal(id, name, currentPkg, onDone){
+  _tierTargetId = id; _tierOnDone = onDone || null;
+  document.getElementById('tierModalHotel').textContent = name || 'โรงแรม';
+  const cur = currentPkg || 'premium';
+  document.getElementById('tierModalCurrent').textContent = PACKAGE_LABEL[cur] + ' · ' + COMMISSION_RATES[cur] + '%';
+  document.getElementById('tierModalSelect').value = cur;
+  openModal('tierModal');
+}
+async function confirmTierChange(){
+  if(!_tierTargetId) return;
+  const pkg = document.getElementById('tierModalSelect').value;
+  const by = (firebase.auth().currentUser && firebase.auth().currentUser.email) || 'admin';
+  await db.collection('places').doc(_tierTargetId).update({
+    package: pkg, lastTierChangedBy: by, lastTierChangedAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  closeModal('tierModal');
+  const done = _tierOnDone; _tierTargetId = null; _tierOnDone = null;
+  if(typeof done === 'function') done();
 }
 
 // ─── BIZ OVERVIEW (หน้าแรกฝั่งโรงแรม) ───────────────────────
