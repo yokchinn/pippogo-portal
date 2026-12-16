@@ -2895,7 +2895,25 @@ function renderResidencesFiltered(){
     const hay = ((r.name||'')+' '+(r.area||'')+' '+(r.developer||'')).toLowerCase();
     return (!q||hay.includes(q)) && (!st||r.status===st);
   });
+  rows.sort((a,b)=>(b.featured===true?1:0)-(a.featured===true?1:0));
   renderResidences(rows);
+}
+
+// ปักหมุด "คอนโดแนะนำ" — ได้ทีละ 1 อัน (กดอันใหม่ อันเก่าปลดอัตโนมัติ)
+async function setResidenceFeatured(id, makeFeatured){
+  makeFeatured = (makeFeatured===true || makeFeatured==='true');
+  try {
+    if(makeFeatured){
+      const prev = allResidencesCache.filter(r=>r.featured===true && r.id!==id);
+      for(const p of prev){ await db.collection('residences').doc(p.id).update({featured:false}); p.featured=false; }
+      await db.collection('residences').doc(id).update({featured:true, featuredAt:firebase.firestore.FieldValue.serverTimestamp()});
+      const cur = allResidencesCache.find(r=>r.id===id); if(cur) cur.featured=true;
+    } else {
+      await db.collection('residences').doc(id).update({featured:false});
+      const cur = allResidencesCache.find(r=>r.id===id); if(cur) cur.featured=false;
+    }
+    renderResidencesFiltered();
+  } catch(e){ alert('ไม่สำเร็จ: '+e.message); }
 }
 
 function renderResidences(rows){
@@ -2918,7 +2936,7 @@ function renderResidences(rows){
       ? '<span style="color:var(--green);font-size:15px" title="มีพิกัดแล้ว">●</span>'
       : '<span style="color:var(--red);font-size:15px" title="ยังไม่มีพิกัด">○</span>';
     const dev = r.developer ? `<br><span style="font-size:11px;color:var(--gray-500)">${resEsc(r.developer)}</span>` : '';
-    html += `<tr><td><strong>${resEsc(r.name)||'-'}</strong>${dev}</td><td>${resEsc(r.area)||'-'}</td><td>${resEsc(price)}</td><td>${stBadge[r.status]||stBadge.unknown}</td><td style="text-align:center">${geo}</td><td><div class="action-row"><button class="btn-icon btn-view" onclick="openEditResidence('${r.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deleteResidence('${r.id}')">ลบ</button></div></td></tr>`;
+    html += `<tr${r.featured?' style="background:#FFFBEA"':''}><td><strong>${resEsc(r.name)||'-'}</strong>${r.featured?' <span style="background:#FFD106;color:#5c4a00;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px">⭐ คอนโดแนะนำ</span>':''}${dev}</td><td>${resEsc(r.area)||'-'}</td><td>${resEsc(price)}</td><td>${stBadge[r.status]||stBadge.unknown}</td><td style="text-align:center">${geo}</td><td><div class="action-row"><button class="btn-icon" onclick="setResidenceFeatured('${r.id}',${r.featured?'false':'true'})" title="ตั้งเป็นคอนโดแนะนำ (ขึ้นเป็นอันแรก)" style="background:${r.featured?'#FFD106':'#eef2ff'};color:${r.featured?'#5c4a00':'#2561E4'}">${r.featured?'★ แนะนำอยู่':'☆ ปักหมุด'}</button><button class="btn-icon btn-view" onclick="openEditResidence('${r.id}')">✏️ แก้ไข</button><button class="btn-icon btn-reject" onclick="deleteResidence('${r.id}')">ลบ</button></div></td></tr>`;
   });
   html += '</tbody></table></div>';
   el.innerHTML = html;
