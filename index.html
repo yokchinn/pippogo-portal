@@ -2995,10 +2995,23 @@ function resFormHTML(d){
     </div>
     <div id="resF_preview" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${(d.photos||[]).filter(Boolean).map(u=>'<img src="'+resEsc(u)+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">').join('')}</div>
   </div>
+  <div class="field"><label>🐾 สิ่งอำนวยความสะดวกสำหรับสัตว์เลี้ยง <span style="font-weight:400;color:var(--gray-500);font-size:11px">(ติ๊กที่มี — จะไปแสดงในแอปหน้าคอนโด)</span></label>
+    <div class="check-group" style="display:flex;flex-wrap:wrap;gap:8px">${PET_FACILITIES.map(f=>`<label class="check-item"><input type="checkbox" id="resPF_${f.key}" ${(d.petFacilities||[]).includes(f.key)?'checked':''}> ${f.icon} ${f.label}</label>`).join('')}</div>
+  </div>
   <div class="field"><label>หมายเหตุ</label><textarea id="resF_note" style="width:100%;padding:9px 12px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-family:var(--font);font-size:13px;outline:none;min-height:56px">${resEsc(d.note)}</textarea></div>
   <div style="font-size:11px;color:var(--gray-500);margin-top:4px">💡 ไม่ต้องกรอก lat/lng เองก็ได้ — กดปุ่ม “📍 เติมพิกัดอัตโนมัติ” ที่หน้าลิสต์ ระบบจะหาให้</div>
   `;
 }
+
+// สิ่งอำนวยความสะดวกสำหรับสัตว์เลี้ยง (ใช้ทั้งฟอร์มคอนโด + แสดงในแอป — key ต้องตรงกับฝั่งแอป)
+const PET_FACILITIES = [
+  {key:'petPark',      icon:'🐾', label:'Pet Park / สวนสัตว์เลี้ยง'},
+  {key:'pawWash',      icon:'🚿', label:'จุดล้างเท้าสัตว์'},
+  {key:'petFurniture', icon:'🛋️', label:'เฟอร์นิเจอร์รองรับสัตว์เลี้ยง'},
+  {key:'petArea',      icon:'🌿', label:'ส่วนกลางสำหรับสัตว์เลี้ยง'},
+  {key:'petLift',      icon:'🛗', label:'ลิฟต์สำหรับสัตว์เลี้ยง'},
+  {key:'petWaste',     icon:'🗑️', label:'จุดทิ้งของเสียสัตว์'}
+];
 
 // อัปโหลดรูปคอนโดขึ้น Firebase Storage โฟลเดอร์ residences/ แล้วคืน URL
 async function uploadResidenceImage(file, statusEl){
@@ -3105,6 +3118,7 @@ async function saveResidence(){
     petPolicy: v('resF_petPolicy')||'เลี้ยงสัตว์ได้',
     mapSearchUrl: v('resF_mapSearchUrl'), phone: v('resF_phone'),
     photos, note: v('resF_note'), active:true,
+    petFacilities: PET_FACILITIES.filter(f=>document.getElementById('resPF_'+f.key)?.checked).map(f=>f.key),
     location: (!isNaN(lat)&&!isNaN(lng)) ? new firebase.firestore.GeoPoint(lat,lng) : null,
     lastEditedAt: firebase.firestore.FieldValue.serverTimestamp(),
     lastEditedBy: (typeof currentUser!=='undefined' && currentUser && currentUser.email) || 'admin'
