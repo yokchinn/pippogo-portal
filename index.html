@@ -131,6 +131,43 @@ tr:hover td{background:var(--gray-50);}
 .map-filter-btn:hover{border-color:var(--blue);color:var(--blue);}
 .map-filter-btn.active{background:var(--blue);color:white;border-color:var(--blue);}
 .leaflet-container{font-family:var(--font)!important;}
+
+/* ============ ธีมมืออาชีพ — ฝั่งโรงแรม/ผู้ประกอบการ (body.biz-mode) ============ */
+body.biz-mode{background:#EDF1F7;}
+body.biz-mode .topbar{background:linear-gradient(90deg,#17336e 0%,#2561E4 100%);box-shadow:0 2px 14px rgba(20,40,90,.20);}
+body.biz-mode .topbar-logo{letter-spacing:.3px;}
+body.biz-mode .admin-badge{background:rgba(255,255,255,.16);color:#fff;font-weight:600;}
+
+body.biz-mode .sidebar{width:244px;background:#fff;border-right:1px solid #E6EBF3;padding:18px 14px;box-shadow:2px 0 16px rgba(20,40,90,.035);}
+body.biz-mode .nav-section{color:#9aa6b8;letter-spacing:1.4px;font-size:10px;padding:16px 10px 8px;}
+body.biz-mode .nav-item{position:relative;border-radius:10px;padding:11px 14px;font-size:14px;color:#55617a;font-weight:500;margin-bottom:3px;transition:all .15s;}
+body.biz-mode .nav-item:hover{background:#F2F6FD;color:#2561E4;}
+body.biz-mode .nav-item.active{background:#EAF1FE;color:#1746c9;font-weight:700;}
+body.biz-mode .nav-item.active::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:#2561E4;}
+
+body.biz-mode .main{padding:30px 36px;}
+body.biz-mode .page-title{font-size:25px;font-weight:800;letter-spacing:-.3px;color:#1b2740;}
+body.biz-mode .page-sub{font-size:14px;color:#8793a6;margin-bottom:26px;}
+
+body.biz-mode .card{border:1px solid #E6EBF3;border-radius:16px;box-shadow:0 6px 24px rgba(20,40,90,.055);padding:26px 28px;}
+body.biz-mode .card-title{font-size:15px;font-weight:700;color:#1b2740;border-bottom:1px solid #EEF1F6;padding-bottom:14px;margin-bottom:18px;}
+
+body.biz-mode .form-section-title{font-size:13.5px;font-weight:700;color:#1746c9;background:#EEF4FF;border:1px solid #DCE8FF;border-radius:10px;padding:11px 14px;margin-bottom:18px;}
+body.biz-mode .field label{font-size:12px;font-weight:600;color:#6b7a8d;letter-spacing:.2px;margin-bottom:6px;}
+body.biz-mode .field input,body.biz-mode .field select,body.biz-mode .field textarea{border:1.5px solid #E1E7F1;border-radius:10px;padding:12px 14px;font-size:14px;background:#fff;transition:border-color .15s,box-shadow .15s;}
+body.biz-mode .field input:focus,body.biz-mode .field select:focus,body.biz-mode .field textarea:focus{border-color:#2561E4;box-shadow:0 0 0 3px rgba(37,97,228,.13);}
+
+body.biz-mode .stat-card{border:1px solid #E6EBF3;border-radius:14px;box-shadow:0 4px 18px rgba(20,40,90,.045);padding:20px 22px;position:relative;overflow:hidden;}
+body.biz-mode .stat-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#2561E4;opacity:.9;}
+body.biz-mode .stat-value{font-size:30px;font-weight:800;color:#1b2740;}
+body.biz-mode .stat-label{font-size:12px;color:#8793a6;font-weight:500;}
+
+body.biz-mode table{border:1px solid #E6EBF3;border-radius:12px;overflow:hidden;}
+body.biz-mode th{background:#F4F8FD;color:#6b7a8d;font-size:11px;letter-spacing:.4px;padding:12px 14px;}
+body.biz-mode td{padding:13px 14px;border-bottom:1px solid #EEF1F6;font-size:13px;}
+body.biz-mode tr:last-child td{border-bottom:none;}
+body.biz-mode tr:hover td{background:#F8FAFE;}
+body.biz-mode .btn-primary{box-shadow:0 4px 14px rgba(37,97,228,.25);}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script>(function(){ emailjs.init({ publicKey: "YOUR_EMAILJS_PUBLIC_KEY" }); })();</script>
@@ -1215,6 +1252,7 @@ auth.onAuthStateChanged(async(user)=>{
     document.getElementById('adminBadge').textContent=adminRole==='superadmin'?'👑 SUPER ADMIN':'🛡️ ADMIN';
     document.getElementById('portalLabel').textContent='Admin Dashboard';
     document.getElementById('adminNav').style.display='block';
+    document.body.classList.remove('biz-mode');
     setTimeout(applyRoleUI,100);
     document.getElementById('bizNav').style.display='none';
     const isSuperAdmin=adminRole==='superadmin';
@@ -1234,7 +1272,7 @@ auth.onAuthStateChanged(async(user)=>{
       if(acc.status==='pending' && !isAdmin){document.getElementById('mainApp').classList.remove('visible');document.getElementById('authScreen').style.display='flex';document.getElementById('loginError').textContent='⏳ บัญชีของคุณรอการ Approve จาก Admin อยู่ครับ';document.getElementById('loginError').style.display='block';await auth.signOut();return;}
       const biz=BIZ_TYPES[currentBizType]||{};
       document.getElementById('bizTypeBadge').textContent=biz.label||'';document.getElementById('bizTypeBadge').style.display='inline';
-      document.getElementById('portalLabel').textContent='Business Portal';document.getElementById('adminNav').style.display='none';document.getElementById('bizNav').style.display='block';
+      document.getElementById('portalLabel').textContent='Business Portal';document.getElementById('adminNav').style.display='none';document.getElementById('bizNav').style.display='block';document.body.classList.add('biz-mode');
       document.getElementById('navRooms').style.display=biz.hasRooms?'flex':'none';
       loadBizForm();goPage('bizOverview');
       if(isAdmin) injectViewSwitch(false);   // ปุ่มกลับ Admin
@@ -1243,7 +1281,7 @@ auth.onAuthStateChanged(async(user)=>{
       currentBizType='hotel'; currentBizId=null;
       const biz=BIZ_TYPES['hotel']||{};
       document.getElementById('bizTypeBadge').textContent='(ตัวอย่าง) '+(biz.label||'');document.getElementById('bizTypeBadge').style.display='inline';
-      document.getElementById('portalLabel').textContent='Business Portal (Preview)';
+      document.getElementById('portalLabel').textContent='Business Portal (Preview)';document.body.classList.add('biz-mode');
       document.getElementById('adminNav').style.display='none';document.getElementById('bizNav').style.display='block';
       document.getElementById('navRooms').style.display=biz.hasRooms?'flex':'none';
       try{loadBizForm();}catch(e){console.warn('preview loadBizForm:',e.message);}
