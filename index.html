@@ -446,7 +446,7 @@ body.biz-mode .btn-primary{box-shadow:0 4px 14px rgba(37,97,228,.25);}
       </div>
 
       <div class="page" id="page-adminBookings">
-        <div class="page-title">Booking Operations 📋</div><div class="page-sub">จัดการรอบการจอง: ใหม่ → รอโรงแรมยืนยัน → ตรวจสอบเข้าพัก → จ่ายโรงแรม</div>
+        <div class="page-title">Booking Operations 📋</div><div class="page-sub">ชำระที่โรงแรม (Pay At Hotel): รอยืนยัน → โทรยืนยันห้อง → ✅ ยืนยัน → ลูกค้าเข้าพัก → 🛏 เข้าพักแล้ว</div>
         <div id="adminBookingList"><div class="loading"><div class="spinner"></div><br>กำลังโหลด...</div></div>
       </div>
       <div class="page" id="page-adminSettlement">
@@ -1815,38 +1815,60 @@ function doExportExcel(){
 }
 
 const BK_STATUS = {
+  // ── flow Pay-At-Hotel (ใหม่) ──
+  pending:{l:'📞 รอโรงแรมยืนยัน',c:'#BA7517',b:'#fff6e0'},
+  confirmed:{l:'✅ ยืนยันแล้ว',c:'#16A05C',b:'#e9f7ee'},
+  guest_confirmed:{l:'🎫 พร้อมเข้าพัก',c:'#2561E4',b:'#e8f0fd'},
+  completed:{l:'🛏 เข้าพักแล้ว',c:'#8B5CF6',b:'#f3eefc'},
+  no_show:{l:'🚫 ไม่เข้าพัก',c:'#D9526B',b:'#fdecef'},
+  cancelled:{l:'❌ ยกเลิก',c:'#9A94AE',b:'#f0f0f2'},
+  // ── legacy (เผื่อข้อมูลเก่า) ──
   new:{l:'🆕 Booking ใหม่',c:'#2561E4',b:'#e8f0fd'},
   awaiting_hotel:{l:'📞 รอโรงแรมยืนยัน',c:'#BA7517',b:'#fff6e0'},
-  confirmed:{l:'✅ ยืนยันแล้ว',c:'#16A05C',b:'#e9f7ee'},
   awaiting_checkin:{l:'🏨 รอตรวจสอบเข้าพัก',c:'#8B5CF6',b:'#f3eefc'},
   checked_in:{l:'🛏 เข้าพักแล้ว',c:'#8B5CF6',b:'#f3eefc'},
   awaiting_payout:{l:'💸 รอจ่ายโรงแรม',c:'#D9526B',b:'#fdecef'},
   paid:{l:'💰 จ่ายโรงแรมแล้ว',c:'#16A05C',b:'#e9f7ee'},
-  cancelled:{l:'❌ ยกเลิก',c:'#9A94AE',b:'#f0f0f2'},
   refunded:{l:'↩️ คืนเงิน',c:'#9A94AE',b:'#f0f0f2'}
 };
 function bkMeta(s){ return BK_STATUS[s] || {l:(s||'-'),c:'#555',b:'#eee'}; }
 async function loadAdminBookings(){
   const el=document.getElementById('adminBookingList');
   el.innerHTML='<div class="skeleton"></div><div class="skeleton"></div>';
-  const snap=await db.collection('bookings').orderBy('bookedAt','desc').limit(200).get();
-  const docs=snap.docs.map(d=>({id:d.id,...d.data()}));
+  // ดึงทั้งหมดแล้วเรียงฝั่ง client (รองรับทั้งข้อมูลใหม่ createdAt และเก่า bookedAt)
+  const snap=await db.collection('bookings').limit(300).get();
+  let docs=snap.docs.map(d=>({id:d.id,...d.data()}));
+  const ms=x=>(x&&x.toMillis?x.toMillis():0);
+  docs.sort((a,b)=>(ms(b.createdAt)||ms(b.bookedAt))-(ms(a.createdAt)||ms(a.bookedAt)));
   const cnt=arr=>docs.filter(d=>arr.includes(d.status)).length;
   const stat=(l,v,col)=>`<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:16px;flex:1;min-width:150px"><div style="font-size:12px;color:#8A8A93">${l}</div><div style="font-size:30px;font-weight:700;${col?'color:'+col:''}">${v}</div></div>`;
   let html='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px">';
-  html+=stat('🆕 Booking ใหม่',cnt(['new']),'#2561E4');
-  html+=stat('📞 รอโรงแรมยืนยัน',cnt(['awaiting_hotel','pending']),'#BA7517');
-  html+=stat('🏨 รอตรวจสอบเข้าพัก',cnt(['awaiting_checkin','checked_in']),'#8B5CF6');
-  html+=stat('💸 รอจ่ายโรงแรม',cnt(['awaiting_payout','checked_out']),'#D9526B');
+  html+=stat('📞 รอยืนยัน',cnt(['pending','new','awaiting_hotel']),'#BA7517');
+  html+=stat('✅ ยืนยันแล้ว',cnt(['confirmed']),'#16A05C');
+  html+=stat('🎫 พร้อมเข้าพัก',cnt(['guest_confirmed']),'#2561E4');
+  html+=stat('🛏 เข้าพักแล้ว',cnt(['completed','checked_in']),'#8B5CF6');
   html+='</div>';
   if(!docs.length){ el.innerHTML=html+'<div class="empty-state"><div class="empty-icon">📋</div><p>ยังไม่มีการจอง</p></div>'; return; }
   const opts=Object.keys(BK_STATUS).map(k=>`<option value="${k}">${BK_STATUS[k].l}</option>`).join('');
-  html+='<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:16px;overflow-x:auto"><div style="font-weight:700;margin-bottom:10px">📋 รายการ Booking</div>';
-  html+='<table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left;color:#8A8A93;border-bottom:2px solid #1A1A22"><th style="padding:7px">Booking ID</th><th style="padding:7px">โรงแรม</th><th style="padding:7px">ลูกค้า</th><th style="padding:7px">Check-in</th><th style="padding:7px;text-align:right">ยอด</th><th style="padding:7px">สถานะ</th><th style="padding:7px">เปลี่ยนสถานะ</th></tr></thead><tbody>';
+  html+='<div style="background:#fff;border:1px solid #eceff4;border-radius:12px;padding:16px;overflow-x:auto"><div style="font-weight:700;margin-bottom:4px">📋 รายการ Booking (ชำระที่โรงแรม)</div><div style="font-size:12px;color:#8A8A93;margin-bottom:10px">ขั้นตอน: โทรยืนยันห้องกับโรงแรม → กด ✅ ยืนยัน → ลูกค้าเข้าพัก → กด 🛏 เข้าพักแล้ว</div>';
+  html+='<table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="text-align:left;color:#8A8A93;border-bottom:2px solid #1A1A22"><th style="padding:7px">Booking ID</th><th style="padding:7px">โรงแรม</th><th style="padding:7px">ลูกค้า / เบอร์</th><th style="padding:7px">Check-in</th><th style="padding:7px">สัตว์</th><th style="padding:7px;text-align:right">ชำระที่ รร.</th><th style="padding:7px">สถานะ</th><th style="padding:7px">จัดการ</th></tr></thead><tbody>';
+  const bq=(fn,label,col)=>`<button onclick="${fn}" style="background:${col};color:#fff;border:none;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;margin:1px">${label}</button>`;
   docs.forEach(d=>{
     const ci=(d.checkIn&&d.checkIn.toDate)?d.checkIn.toDate().toLocaleDateString('th-TH'):'-';
     const m=bkMeta(d.status);
-    html+=`<tr style="border-bottom:1px solid #eef0f4"><td style="padding:7px"><code style="font-size:11px">${d.bookingRef||d.id}</code></td><td style="padding:7px">${d.hotelName||'-'}</td><td style="padding:7px">${d.guestName||'-'}</td><td style="padding:7px">${ci}</td><td style="padding:7px;text-align:right">฿${Number(d.totalPrice||0).toLocaleString()}</td><td style="padding:7px"><span style="background:${m.b};color:${m.c};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap">${m.l}</span></td><td style="padding:7px"><select onchange="updateBookingStatus('${d.id}',this.value)" style="padding:4px;border:1px solid #e4e7ee;border-radius:6px;font-size:11px"><option value="">— เลือก —</option>${opts}</select></td></tr>`;
+    const phone=(d.guestPhone||'').replace(/[^0-9+]/g,'');
+    const vbadge=d.phoneVerified?' <span title="ยืนยัน OTP แล้ว" style="color:#16A05C">✅</span>':'';
+    const pets=[]; if(Number(d.dogs||0)>0)pets.push('🐕'+d.dogs); if(Number(d.cats||0)>0)pets.push('🐱'+d.cats);
+    const guestCell=`${d.guestName||'-'}<br><a href="tel:${phone}" style="color:#2561E4;font-size:11px;text-decoration:none">📞 ${d.guestPhone||'-'}</a>${vbadge}`;
+    let act='';
+    if(d.status==='pending'||d.status==='new'||d.status==='awaiting_hotel'){
+      act=bq(`updateBookingStatus('${d.id}','confirmed')`,'✅ ยืนยันห้อง','#16A05C')+bq(`updateBookingStatus('${d.id}','cancelled')`,'❌ ยกเลิก','#9A94AE');
+    } else if(d.status==='confirmed'||d.status==='guest_confirmed'){
+      act=bq(`updateBookingStatus('${d.id}','completed')`,'🛏 เข้าพักแล้ว','#2561E4')+bq(`updateBookingStatus('${d.id}','no_show')`,'🚫 ไม่มา','#D9526B')+bq(`updateBookingStatus('${d.id}','cancelled')`,'❌','#9A94AE');
+    } else {
+      act=`<select onchange="updateBookingStatus('${d.id}',this.value)" style="padding:4px;border:1px solid #e4e7ee;border-radius:6px;font-size:11px"><option value="">— เปลี่ยน —</option>${opts}</select>`;
+    }
+    html+=`<tr style="border-bottom:1px solid #eef0f4"><td style="padding:7px"><code style="font-size:11px">${d.bookingRef||d.id}</code></td><td style="padding:7px">${d.hotelName||'-'}</td><td style="padding:7px">${guestCell}</td><td style="padding:7px">${ci}</td><td style="padding:7px">${pets.join(' ')||'-'}</td><td style="padding:7px;text-align:right">฿${Number(d.totalPrice||0).toLocaleString()}</td><td style="padding:7px"><span style="background:${m.b};color:${m.c};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap">${m.l}</span></td><td style="padding:7px">${act}</td></tr>`;
   });
   html+='</tbody></table></div>';
   el.innerHTML=html;
